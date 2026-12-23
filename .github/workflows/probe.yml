@@ -3,16 +3,41 @@ on: { push: { branches: [upgrade-test] } }
 jobs:
   p:
     runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { t: [fresh, fresh-noshortcut, desktop-launch] } }
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
         timeout-minutes: 4
         run: |
-          function T($name, $code) { $j = Start-Job $code; $ok = Wait-Job $j -Timeout 15; "RESULT  ${name}: $(if ($ok) { 'returned ' + (Receive-Job $j 2>&1 | Out-String).Trim() } else { 'HUNG' })"; Stop-Job $j -ErrorAction SilentlyContinue }
-          T "plain start" { (Start-Process notepad -PassThru).Id }
-          T "shell application object" { (New-Object -ComObject Shell.Application).ShellExecute("notepad.exe") }
-          T "list explorer windows" { (New-Object -ComObject Shell.Application).Windows().Count }
-          T "find the desktop window" { $w = (New-Object -ComObject Shell.Application).Windows(); $h = 0; $d = $w.FindWindowSW(0, $null, 8, [ref]$h, 1); "desktop $($d -ne $null) hwnd $h" }
-          T "start through the desktop" { $w = (New-Object -ComObject Shell.Application).Windows(); $h = 0; $d = $w.FindWindowSW(0, $null, 8, [ref]$h, 1); $d.Document.Application.ShellExecute("notepad.exe") ; "asked" }
-          Start-Sleep 2
-          "RESULT  notepads: $(@(Get-Process notepad -ErrorAction SilentlyContinue).Count), session $((Get-Process -Id $PID).SessionId), explorer sessions $((Get-Process explorer).SessionId -join ','), responding $((Get-Process explorer).Responding -join ',')"
+          $setup = "$env:TEMP\new-setup.exe"; $exe = "$env:LOCALAPPDATA\PopFocus\popfocus.exe"
+          Invoke-WebRequest https://github.com/MohalesD/popfocus-app/releases/download/v0.7.0/PopFocus-setup.exe -OutFile $setup -UseBasicParsing
+          $src = Get-Content scripts/windows-upgrade.ps1 -Raw
+          $cs = [regex]::Match($src, '(?s)Add-Type @"\r?\n(.*?)\r?\n"@').Groups[1].Value
+          $cs = $cs.Replace('static string Cls(', 'public static string Cls(').Replace('static string Text(', 'public static string Text(')
+          $cs = $cs.TrimEnd().TrimEnd('}') + @'
+            public static List<string> All() { var o = new List<string>(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (IsWindowVisible(h)) o.Add(p + " [" + Cls(h) + "] " + Text(h)); return true; }, IntPtr.Zero); return o; }
+            [DllImport("user32.dll")] public static extern IntPtr GetDlgItemX(IntPtr h, int id);
+            public static void Uncheck(IntPtr d, string t) { EnumChildWindows(d, (h, l) => { if (Text(h).Contains(t)) PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); return true; }, IntPtr.Zero); }
+          }
+          '@
+          $cs = $cs -replace '(?m)^.*GetDlgItemX.*$', ''
+          Add-Type $cs
+          function State($w) { "RESULT  $w popfocus: $(@(Get-Process popfocus -ErrorAction SilentlyContinue).Count)"; [D]::All() | ForEach-Object { "RESULT    window $_" }; Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -gt (Get-Date).AddMinutes(-1) } | ForEach-Object { "RESULT    proc $($_.ProcessId) < $($_.ParentProcessId) $($_.Name)" } }
+          if ("${{ matrix.t }}" -eq "desktop-launch") {
+            Start-Process $setup "/S" -Wait
+            $j = Start-Job -ArgumentList $exe { param($e) $w = (New-Object -ComObject Shell.Application).Windows(); $h = 0; $d = $w.FindWindowSW(0, $null, 8, [ref]$h, 1); $d.Document.Application.ShellExecute($e) }
+            $ok = Wait-Job $j -Timeout 20; "RESULT  launch returned: $($ok -ne $null)"; State "after"; exit
+          }
+          $p = Start-Process $setup -PassThru; $fin = $null
+          for ($i = 0; $i -lt 60 -and -not $p.HasExited; $i++) {
+            Start-Sleep -Milliseconds 600
+            foreach ($d in [D]::Dialogs([int[]]@($p.Id))) {
+              $t = [D]::Read($d)
+              if ($t -match "Completing" -and -not $fin) { $fin = Get-Date; if ("${{ matrix.t }}" -eq "fresh-noshortcut") { [D]::Uncheck($d, "desktop"); Start-Sleep 1 } }
+              [D]::Press($d) | Out-Null
+            }
+            if ($fin -and ((Get-Date) - $fin).TotalSeconds -gt 12) { State "12s after Finish"; break }
+          }
+          "RESULT  exited: $($p.HasExited) after $([int]((Get-Date) - $fin).TotalSeconds)s"
+          Start-Sleep 4; if ($p.HasExited) { State "end" }
+          $p.Refresh(); if (-not $p.HasExited) { $p.Threads | ForEach-Object { "RESULT    thread $($_.Id) $($_.ThreadState) $($_.WaitReason)" } }
