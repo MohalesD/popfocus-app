@@ -27,7 +27,7 @@ public static class W {
   public static List<string> Find(uint pid, string cls) {
     var o = new List<string>();
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(256); GetClassName(h, c, 256); var t = new StringBuilder(256); GetWindowText(h, t, 256);
-      if (p == pid && (cls == null || c.ToString() == cls)) o.Add(h.ToInt64() + "|" + c + "|" + t + "|" + IsWindowVisible(h)); return true; }, IntPtr.Zero);
+      if (p == pid && (string.IsNullOrEmpty(cls) || c.ToString() == cls)) o.Add(h.ToInt64() + "|" + c + "|" + t + "|" + IsWindowVisible(h)); return true; }, IntPtr.Zero);
     return o;
   }
 }
@@ -50,7 +50,7 @@ for ($i = 0; $i -lt 30 -and -not $script:main; $i++) {
   if ($w) { $script:main = [IntPtr][int64]$w.Split("|")[0] }
 }
 Check "window opens" ($null -ne $script:main)
-if (-not $script:main) { [W]::Find($app.Id, $null); exit 1 }
+if (-not $script:main) { "INFO  app exited: $($app.HasExited) code: $($app.ExitCode)"; [W]::Find($app.Id, $null); Shot "0-no-window"; exit 1 }
 Start-Sleep 4
 $r0 = Rect; Shot "1-small"
 
