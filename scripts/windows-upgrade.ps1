@@ -2,7 +2,7 @@
 # does: PopFocus open with a clock running, the installer clicked through page by
 # page on its default choices. Then it breaks the upgrade on purpose, the way
 # 0.7.0 did, to prove this check would notice.
-param([Parameter(Mandatory)][string]$New, [string]$Old = "", [string]$Out = "smoke", [switch]$AsAdmin)
+param([Parameter(Mandatory)][string]$New, [string]$Old = "", [string]$Out = "smoke")
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = "Tls12"
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -39,10 +39,10 @@ public static class D {
   }
   // Presses the default button: Next, Install, OK or Finish. Waits (returns null) while it's greyed out.
   public static string Press(IntPtr d) {
-    IntPtr b = GetDlgItem(d, 1);
-    if (b == IntPtr.Zero) b = GetDlgItem(d, 2); // a message box with only an OK button numbers it 2
+    int id = 1; IntPtr b = GetDlgItem(d, id);
+    if (b == IntPtr.Zero) b = GetDlgItem(d, id = 2); // a message box with only an OK button numbers it 2
     if (b == IntPtr.Zero || !IsWindowEnabled(b) || !IsWindowVisible(b)) return null;
-    var t = Text(b); PostMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); return t;
+    var t = Text(b); PostMessage(d, 0x0111, (IntPtr)id, b); return t; // WM_COMMAND, as Enter sends. A faked mouse click (BM_CLICK) hangs the last page.
   }
 }
 "@
@@ -55,25 +55,22 @@ function Shot {
 }
 # Clicks through on the defaults. Gives back what it saw, and any error box.
 function ClickThrough($installer) {
-  if ($AsAdmin) { $p = Start-Process $installer -PassThru }
-  else {
-    # Everything on GitHub's machine runs as administrator. People don't, and the installer behaves differently: drop those rights.
-    $was = Get-Date; $name = [IO.Path]::GetFileNameWithoutExtension($installer)
-    & runas.exe /trustlevel:0x20000 "`"$installer`"" | Out-Null
-    $p = $null
-    for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep -Milliseconds 250; $p = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $was.AddSeconds(-1) } | Select-Object -First 1 }
-    if (-not $p) { return [pscustomobject]@{ Done = $false; Seen = @(); Errors = @("the installer didn't start") } }
-    $null = $p.Handle
-  }
-  $seen = @(); $errors = @(); $last = ""; $end = (Get-Date).AddSeconds(75)
+  # Everything on GitHub's machine runs as administrator. People don't, and the installer behaves differently: drop those rights.
+  $was = Get-Date; $name = [IO.Path]::GetFileNameWithoutExtension($installer)
+  & runas.exe /trustlevel:0x20000 "`"$installer`"" | Out-Null
+  $p = $null
+  for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep -Milliseconds 250; $p = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $was.AddSeconds(-1) } | Select-Object -First 1 }
+  if (-not $p) { return [pscustomobject]@{ Done = $false; Seen = @(); Errors = @("the installer didn't start") } }
+  $null = $p.Handle
+  $seen = @(); $errors = @(); $last = ""; $pressed = Get-Date; $end = (Get-Date).AddSeconds(75)
   while (-not $p.HasExited -and (Get-Date) -lt $end) {
     Start-Sleep -Milliseconds 600
     $ids = @($p.Id) + @(Get-Process -Name "uninstall", "Un_*", "Au_*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     foreach ($d in [D]::Dialogs([int[]]$ids)) {
       $t = [D]::Read($d)
-      if ($t -ne $last) { $seen += $t; $last = $t; Shot }
+      if ($t -ne $last) { $seen += $t; $last = $t; Shot } elseif (((Get-Date) - $pressed).TotalSeconds -lt 3) { continue }
       if ($t -match "NSIS Error|Unable to uninstall|Error launching|Error opening") { $errors += $t }
-      [D]::Press($d) | Out-Null
+      if ([D]::Press($d)) { $pressed = Get-Date }
     }
     if (@($errors | Where-Object { $_ -match "Unable to uninstall" }).Count) { break }
   }
