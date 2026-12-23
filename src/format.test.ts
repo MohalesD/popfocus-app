@@ -67,6 +67,15 @@ describe("version", () => {
   });
 });
 
+describe("installer", () => {
+  it("keeps the names an upgrade looks things up by", () => {
+    // 0.7.0 changed the publisher, so it couldn't find the copy it was replacing. Changing any of
+    // these strands everyone's installed copy (publisher, productName) or their settings (identifier).
+    const c = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+    expect([c.bundle.publisher, c.productName, c.identifier]).toEqual(["Mohales Deis", "PopFocus", "com.poprouser.popfocus"]);
+  });
+});
+
 describe("breathing", () => {
   it("settles, fills, empties and ends on a whole breath near a minute", () => {
     expect(breathAt("box", 1).word).toBe("shoulders down");
