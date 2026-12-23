@@ -3,7 +3,7 @@ on: { push: { branches: [upgrade-test] } }
 jobs:
   p:
     runs-on: windows-latest
-    strategy: { fail-fast: false, matrix: { t: [fresh, fresh-noshortcut, desktop-launch] } }
+    strategy: { fail-fast: false, matrix: { t: [command-once, click-once, enter-key, passive] } }
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
@@ -23,21 +23,24 @@ jobs:
           $cs = $cs -replace '(?m)^.*GetDlgItemX.*$', ''
           Add-Type $cs
           function State($w) { "RESULT  $w popfocus: $(@(Get-Process popfocus -ErrorAction SilentlyContinue).Count)"; [D]::All() | ForEach-Object { "RESULT    window $_" }; Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -gt (Get-Date).AddMinutes(-1) } | ForEach-Object { "RESULT    proc $($_.ProcessId) < $($_.ParentProcessId) $($_.Name)" } }
-          if ("${{ matrix.t }}" -eq "desktop-launch") {
-            Start-Process $setup "/S" -Wait
-            $j = Start-Job -ArgumentList $exe { param($e) $w = (New-Object -ComObject Shell.Application).Windows(); $h = 0; $d = $w.FindWindowSW(0, $null, 8, [ref]$h, 1); $d.Document.Application.ShellExecute($e) }
-            $ok = Wait-Job $j -Timeout 20; "RESULT  launch returned: $($ok -ne $null)"; State "after"; exit
-          }
-          $p = Start-Process $setup -PassThru; $fin = $null
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class K { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
+          $how = "${{ matrix.t }}"
+          if ($how -eq "passive") { $p = Start-Process $setup "/P /R" -PassThru } else { $p = Start-Process $setup -PassThru }
+          $last = ""; $fin = $null; $t0 = Get-Date
           for ($i = 0; $i -lt 60 -and -not $p.HasExited; $i++) {
-            Start-Sleep -Milliseconds 600
+            Start-Sleep -Milliseconds 700
+            if ($how -eq "passive") { continue }
             foreach ($d in [D]::Dialogs([int[]]@($p.Id))) {
-              $t = [D]::Read($d)
-              if ($t -match "Completing" -and -not $fin) { $fin = Get-Date; if ("${{ matrix.t }}" -eq "fresh-noshortcut") { [D]::Uncheck($d, "desktop"); Start-Sleep 1 } }
+              $t = [D]::Read($d); if ($t -match "Completing") { if ($fin) { continue }; $fin = Get-Date
+                "RESULT  finish page, front window is ours: $([K]::GetForegroundWindow() -eq $d)"
+                if ($how -eq "enter-key") { [K]::SetForegroundWindow($d) | Out-Null; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait("%f"); continue }
+                if ($how -eq "command-once") { [K]::PostMessage($d, 0x111, [IntPtr]1, [K]::GetDlgItem($d, 1)) | Out-Null; continue } }
               [D]::Press($d) | Out-Null
             }
-            if ($fin -and ((Get-Date) - $fin).TotalSeconds -gt 12) { State "12s after Finish"; break }
+            if ($fin -and ((Get-Date) - $fin).TotalSeconds -gt 25) { break }
           }
-          "RESULT  exited: $($p.HasExited) after $([int]((Get-Date) - $fin).TotalSeconds)s"
-          Start-Sleep 4; if ($p.HasExited) { State "end" }
-          $p.Refresh(); if (-not $p.HasExited) { $p.Threads | ForEach-Object { "RESULT    thread $($_.Id) $($_.ThreadState) $($_.WaitReason)" } }
+          if (-not $fin) { $fin = $t0 }
+          "RESULT  exited: $($p.HasExited) after $(((Get-Date) - $fin).TotalSeconds)s"; Start-Sleep 5
+          "RESULT  popfocus: $(@(Get-Process popfocus -ErrorAction SilentlyContinue).Count)"
+          if (-not $p.HasExited) { [D]::Dialogs([int[]]@($p.Id)) | ForEach-Object { "RESULT  showing: " + [D]::Read($_) } }
