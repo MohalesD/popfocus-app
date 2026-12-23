@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PopFocus Manual</title>
+<meta name="claude:search" content="Landing page and manual for PopFocus, a Windows desktop hours tracker shaped like a popcorn tub. Includes a working copy of the app window, a day in its workflow, a comparison with Toggl Track, Clockify, Rize and Timing for Windows, how a small team uses it, and step by step instructions for every feature.">
+<meta name="description" content="A Windows hours tracker shaped like a popcorn tub. Use the real window, right on the page.">
+<link rel="icon" href="{{ICON}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>{{CSS}}</style>
+</head>
+<body>
+<header class="rim"><div class="in"><a class="name" href="#top">PopFocus</a>
+  <nav aria-label="Page"><a href="#try">Try it</a><a href="#day">A day</a><a href="#claude"><span class="long">Ask </span>Claude</a><a href="#compare">Compare</a><a href="#teams">Teams</a><a href="#manual">Manual</a><a class="get" href="#install">Install</a></nav></div></header>
+
+<main>
+<section class="tub" id="top" aria-labelledby="t1">
+  <div class="herotub mini" id="herotub" aria-hidden="true"><div class="in"></div><div class="lab"></div></div>
+  <canvas id="corn" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="stubwrap"><div class="stub">
+      <h1 id="t1">Your day, popped and counted.</h1>
+      <p>PopFocus is a popcorn tub that sits on your screen and logs your hours. Tap a client's ticket and their time starts popping. On Friday, pour it out.</p>
+      <div class="row"><button class="b" id="pour">Pour the day</button><a class="b two" href="#try">Use the real one</a></div>
+    </div></div>
+    <div class="counterbox">
+      <div class="counter"><span id="now-on">Cove Hotel</span><b id="now-at">9:00 AM</b></div>
+      <div class="tickets" id="tickets" role="group" aria-label="Tickets. Press one to switch client."></div>
+    </div>
+  </div>
+  <div class="piles" id="piles" aria-hidden="true"></div>
+  <p class="sr" id="pour-said" role="status"></p>
+</section>
+
+<section class="try sec" id="try" data-edge="#ffd23f">
+  <div class="wrap">
+    <div class="head"><h2>This is the real window</h2>
+      <p class="lead">Not a picture. It's the same code you install, with made-up clients and nothing saved. Click anything on it, or send it a moment from an ordinary day.</p></div>
+    <div class="bench">
+      <ul class="moments" id="moments" aria-label="Moments to try"></ul>
+      <div class="desk"><div class="paper" aria-hidden="true"><i></i><i style="width:92%"></i><i style="width:97%"></i><i style="width:60%"></i><i style="margin-top:34px"></i><i style="width:88%"></i><i style="width:94%"></i><i style="width:40%"></i><i style="margin-top:34px;width:90%"></i><i></i><i style="width:72%"></i></div>
+        <iframe id="app-frame" title="A working PopFocus window" sandbox="allow-scripts" allow="autoplay"></iframe>
+        <iframe id="pop-frame" title="Break reminder pop-up" sandbox="allow-scripts" hidden></iframe>
+        <div class="bar" id="taskbar"></div></div>
+      <div class="say" role="status"><p id="said"><b>Start anywhere.</b> Tickets switch clients. The dots open the panel. The line shrinks it.</p></div>
+      <div class="pick"><h3>Pick your tub</h3><div class="tubs" id="tubs" role="group" aria-label="Tub color"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="day" id="day" data-edge="now">
+  <div class="wrap">
+    <div class="dayhead"><h2>Built around one messy day</h2>
+      <p class="lead" style="margin-top:20px">Mo runs people operations for several clients, builds software in between, and keeps AI agents working in the background of both. Timers kept losing that day. They wait to be started, and nobody remembers. So PopFocus was designed around the moments where the hours leak out. The tub changes color here so you can tell the moments apart. In the app you choose one of the seven, and it stays.</p></div>
+    <div class="daygrid">
+      <div class="standee" aria-hidden="true"><div class="bigtub" id="bigtub"></div><b id="now-time"></b></div>
+      <div id="scenes"></div>
+    </div>
+  </div>
+</section>
+
+<section class="askc sec" id="claude" data-edge="#c9adff">
+  <div class="wrap">
+    <div class="head"><h2>Ask Claude where the week went</h2>
+      <p class="lead">PopFocus plugs into Claude, Anthropic's AI, through MCP (Model Context Protocol), the standard way to give an AI a tool. You ask in plain words. Claude asks PopFocus, PopFocus reads your file, and you get an answer with your real numbers in it.</p></div>
+    <div class="counterdesk">
+      <ul class="asklist" id="ask-list" aria-label="Pick a question"></ul>
+      <div class="chat" id="ask-chat" role="log" aria-label="The conversation"></div>
+      <div class="slip" id="ask-slip" role="region" aria-label="What PopFocus handed Claude"></div>
+    </div>
+    <details class="raw"><summary>See exactly what Claude received</summary><pre id="ask-raw" tabindex="0"></pre></details>
+    <div class="rules">
+      <div><h3>It can look, not touch</h3><p>Four tools, all read-only. Claude can't start a clock, change a row or delete anything. There's no open port, because Claude starts PopFocus itself, on your PC.</p></div>
+      <div><h3>Off until you connect it</h3><p>PopFocus never contacts Claude. You connect it from Settings, once. After that, the parts of your log Claude reads go to your own Claude account.</p></div>
+    </div>
+    <p class="note">This is a replay. The week is made up, the slip is what PopFocus really returned for it, and the replies are what Claude Code wrote on December 23, 2026, lightly tidied.</p>
+  </div>
+</section>
+
+<section class="vs sec" id="compare" data-edge="#ffffff">
+  <div class="wrap">
+    <div class="head"><h2>Which one fills up for you?</h2>
+      <p class="lead">Pick what you need. Each tub fills by how much of your list that app covers. Some lists PopFocus wins and some it loses, and it's better to know now.</p></div>
+    <div class="lists" id="lists"><span class="sr">Start from a list:</span></div>
+    <ul class="asks" id="asks" aria-label="What you need"></ul>
+    <div class="race" id="race" aria-hidden="true"></div>
+    <p class="sr" id="race-said" role="status"></p>
+    <div class="rivals" id="rivals" role="group" aria-label="Compare PopFocus with"></div>
+    <div class="legend" id="legend" aria-hidden="true"></div>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Comparison table"><table id="table"></table></div>
+    <div class="straight">
+      <div><h3>Where PopFocus is better</h3><ul class="plain">
+        <li><b>Nothing to sign up for, nothing sent.</b> It has no server. Your hours are a spreadsheet file in a folder you choose.</li>
+        <li><b>It assumes you'll forget.</b> It pauses when you leave, asks when you return, and offers the right client when you've drifted.</li>
+        <li><b>It knows about agents.</b> Watching Claude work is work. Supervising has its own mode, its own patience, and its own column.</li>
+        <li><b>It has manners.</b> It stays out of screen shares and holds its reminders while you're on a call.</li>
+        <li><b>You can read your day without reading.</b> The tub is a gauge. A glance says how full today is.</li></ul></div>
+      <div><h3>Where the others are better</h3><ul class="plain">
+        <li><b>You need a phone or a Mac.</b> PopFocus is Windows only. Toggl Track runs almost everywhere.</li>
+        <li><b>You bill from your tracker.</b> PopFocus makes no invoices and stores no rates. It hands you a clean file.</li>
+        <li><b>You manage people's time centrally.</b> There's no team dashboard here, on purpose.</li>
+        <li><b>You want it fully automatic.</b> Rize and Timing record by themselves. PopFocus suggests, and you say yes.</li>
+        <li><b>You want a signed product with a support team.</b> This is free and made by one person. Windows will warn you when you install it.</li></ul></div>
+    </div>
+    <div class="src" id="src"></div>
+  </div>
+</section>
+
+<section class="team sec" id="teams" data-edge="#62d9b1">
+  <div class="wrap">
+    <div class="head"><h2>Share the list, not the screen</h2>
+      <p class="lead">For two or three people who bill the same clients. Everyone has their own tub and their own file. The only thing they share is what the clients are called.</p></div>
+    <div class="people" id="people"></div>
+    <div class="rules">
+      <div><h3>One list of names</h3><p>Hand teammates a preset file. Importing it adds your clients and work types to theirs and removes nothing, so "Cove Hotel" is spelled the same in every log.</p></div>
+      <div><h3>Everyone's own look</h3><p>Stripes in any of seven colors and popcorn, or Simple: a plain tub with one thin line. Light or dark. Breaks, sounds and suggestions are each person's own choice, and start off.</p></div>
+      <div><h3>Files that stack</h3><p>Every row has the person's name in a <code>user</code> column, and every file has the same columns in the same order. Put them in one sheet, or give them to Claude, and total away.</p></div>
+      <div><h3>Nobody is watched</h3><p>There's no manager view, no screenshots and no activity score. A person's file is theirs until they hand it over. If you need to monitor people, this is the wrong tool.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="man sec" id="manual" data-edge="#9bd7ff">
+  <div class="wrap">
+    <div class="head"><h2>The manual</h2><p class="lead">Every feature in version {{VERSION}}. Type what you're trying to do.</p></div>
+    <div class="find"><label for="q">Find</label><input id="q" type="search" placeholder="pause, water, Claude, Excel" autocomplete="off"></div>
+    <div class="how" id="how"></div>
+  </div>
+</section>
+
+<section class="last" id="install"><div class="wrap">
+  <h2>Take one home</h2>
+  <p class="lead">It's free and open source, under the MIT license. Windows 10 or 11, 1.8 MB, no account and no admin password.</p>
+  <div class="row"><a class="b" href="{{REPO}}/releases/latest/download/PopFocus-setup.exe">Install for Windows</a><a class="b two" href="{{REPO}}">See the code on GitHub</a></div>
+  <ol class="steps"><li><b>Open the file you downloaded.</b> Windows will say it protected your PC. That's because the installer isn't signed; a certificate costs money, and this is free.</li>
+    <li><b>Choose More info, then Run anyway.</b> Only do that with the file from this page or the GitHub page. If you'd rather check first, all of the code is there to read.</li>
+    <li><b>Type your name and pick a folder.</b> Then tap a ticket. That's your first hour.</li></ol>
+</div></section>
+</main>
+
+<footer class="foot" data-edge="#ff9d45"><div class="wrap">
+  <div class="sign"><span id="foot-tub" aria-hidden="true"></span>
+    <div><p class="by">PopFocus, created by Mohales Deis.</p><p>Miami, December 2026. MIT license. Version {{VERSION}} for Windows 10 and 11, a 1.8 MB installer. Built with Tauri, Rust and TypeScript.</p></div></div>
+  <div class="cols">
+    <nav aria-label="On this page"><h2>On this page</h2><ul><li><a href="#top">The tub</a></li><li><a href="#try">The real window</a></li><li><a href="#day">One messy day</a></li><li><a href="#claude">Ask Claude</a></li><li><a href="#compare">Compare</a></li><li><a href="#teams">Teams</a></li><li><a href="#manual">The manual</a></li><li><a href="#install">Install</a></li></ul></nav>
+    <div><h2>What's real here</h2><ul class="ticks"><li>{{YES}}<span>The window you can click is the app's own code, and so are the tub, its seven colors and its sounds.</span></li><li>{{NO}}<span>The clients, people and hours are made up.</span></li><li>{{NO}}<span>A web page can't hear your voice, notice you've left, or hide from a screen share. Those moments are played for you.</span></li></ul></div>
+    <div><h2>What it promises</h2><ul class="ticks"><li>{{YES}}<span>No account and no server.</span></li><li>{{YES}}<span>No tracking, in the app or on this page.</span></li><li>{{YES}}<span>Your hours stay in a file you own.</span></li></ul></div>
+    <div><h2>More from Mo</h2><ul><li><a href="{{REPO}}">PopFocus on GitHub</a></li><li><a href="https://mohales-deis.vercel.app/playthings/">All the playthings</a></li>{{SIBLINGS}}</ul></div>
+  </div>
+  <p class="fine">Comparison read from public pages on December 22, 2026. PopFocus isn't affiliated with Toggl, Clockify, Rize or Timing.</p>
+</div></footer>
+
+<script type="application/json" id="parts">{{PARTS}}</script>
+<script>{ {{JS}} }</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "items": [
+    { "id": "marlow", "kind": "client", "name": "MARLOW", "lane": null },
+    { "id": "green-heron", "kind": "client", "name": "Green Heron", "lane": null },
+    { "id": "studio", "kind": "client", "name": "My studio", "lane": null },
+    { "id": "personal", "kind": "client", "name": "Personal", "excluded": true },
+    { "id": "retainer", "kind": "type", "name": "Retainer" },
+    { "id": "build", "kind": "type", "name": "Build" },
+    { "id": "sales", "kind": "type", "name": "Sales" },
+    { "id": "admin", "kind": "type", "name": "Admin" },
+    { "id": "learning", "kind": "type", "name": "Learning", "excluded": true }
+  ]
+}

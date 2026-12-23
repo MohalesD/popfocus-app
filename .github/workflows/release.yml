@@ -1,0 +1,41 @@
+name: Release
+
+# Push a tag like v0.7.0: tests, builds the Windows installer, clicks through it
+# on real Windows, then publishes it with its checksum.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx vitest run
+      - run: cargo test --manifest-path core/Cargo.toml
+      - run: npx tauri build
+      - name: Click through it on Windows
+        shell: powershell
+        timeout-minutes: 4
+        run: ./scripts/windows-smoke.ps1; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe PopFocus-setup.exe
+          sha256sum PopFocus-setup.exe > PopFocus-setup.exe.sha256
+          gh release create "$TAG" PopFocus-setup.exe PopFocus-setup.exe.sha256 THIRD_PARTY_LICENSES.txt --title "PopFocus $TAG" --notes "Download **PopFocus-setup.exe** and run it. It isn't code-signed, so Windows will warn you: choose **More info**, then **Run anyway**. What changed is in [the changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/changelog.md)."

@@ -1,0 +1,372 @@
+{
+ "week": {
+  "tool": "friday_close",
+  "args": {
+   "week_of": "2026-12-14"
+  },
+  "got": {
+   "after_the_fact_hours": 0.0,
+   "after_the_fact_percent": 0.0,
+   "by_client": [
+    {
+     "hours": 14.7,
+     "name": "Cove Hotel"
+    },
+    {
+     "hours": 11.5,
+     "name": "Juno Foods"
+    },
+    {
+     "hours": 6.2,
+     "name": "North Clinic"
+    }
+   ],
+   "by_client_and_type": [
+    {
+     "hours": 8.1,
+     "name": "Cove Hotel / Retainer"
+    },
+    {
+     "hours": 7.7,
+     "name": "Juno Foods / Build"
+    },
+    {
+     "hours": 6.7,
+     "name": "Cove Hotel / Build"
+    },
+    {
+     "hours": 5.5,
+     "name": "North Clinic / Build"
+    },
+    {
+     "hours": 3.8,
+     "name": "Juno Foods / Recruiting"
+    },
+    {
+     "hours": 0.7,
+     "name": "North Clinic / Admin"
+    }
+   ],
+   "gaps": [
+    {
+     "date": "2026-12-14",
+     "from": "12:44",
+     "minutes": 46,
+     "to": "13:30"
+    },
+    {
+     "date": "2026-12-15",
+     "from": "12:30",
+     "minutes": 95,
+     "to": "14:05"
+    },
+    {
+     "date": "2026-12-16",
+     "from": "12:15",
+     "minutes": 45,
+     "to": "13:00"
+    },
+    {
+     "date": "2026-12-17",
+     "from": "10:30",
+     "minutes": 100,
+     "to": "12:10"
+    },
+    {
+     "date": "2026-12-18",
+     "from": "12:35",
+     "minutes": 45,
+     "to": "13:20"
+    }
+   ],
+   "note": "Tracked time is a floor. Gaps are untracked stretches between two blocks on a weekday, lunch included.",
+   "plan_hours": 40,
+   "supervising_hours": 11.3,
+   "supervising_percent": 35.0,
+   "total_hours": 32.4,
+   "untracked_gap_hours": 5.5,
+   "week": "2026-12-14 to 2026-12-20"
+  }
+ },
+ "gaps": {
+  "tool": "friday_close",
+  "args": {
+   "week_of": "2026-12-14"
+  },
+  "got": {
+   "after_the_fact_hours": 0.0,
+   "after_the_fact_percent": 0.0,
+   "by_client": [
+    {
+     "hours": 14.7,
+     "name": "Cove Hotel"
+    },
+    {
+     "hours": 11.5,
+     "name": "Juno Foods"
+    },
+    {
+     "hours": 6.2,
+     "name": "North Clinic"
+    }
+   ],
+   "by_client_and_type": [
+    {
+     "hours": 8.1,
+     "name": "Cove Hotel / Retainer"
+    },
+    {
+     "hours": 7.7,
+     "name": "Juno Foods / Build"
+    },
+    {
+     "hours": 6.7,
+     "name": "Cove Hotel / Build"
+    },
+    {
+     "hours": 5.5,
+     "name": "North Clinic / Build"
+    },
+    {
+     "hours": 3.8,
+     "name": "Juno Foods / Recruiting"
+    },
+    {
+     "hours": 0.7,
+     "name": "North Clinic / Admin"
+    }
+   ],
+   "gaps": [
+    {
+     "date": "2026-12-14",
+     "from": "12:44",
+     "minutes": 46,
+     "to": "13:30"
+    },
+    {
+     "date": "2026-12-15",
+     "from": "12:30",
+     "minutes": 95,
+     "to": "14:05"
+    },
+    {
+     "date": "2026-12-16",
+     "from": "12:15",
+     "minutes": 45,
+     "to": "13:00"
+    },
+    {
+     "date": "2026-12-17",
+     "from": "10:30",
+     "minutes": 100,
+     "to": "12:10"
+    },
+    {
+     "date": "2026-12-18",
+     "from": "12:35",
+     "minutes": 45,
+     "to": "13:20"
+    }
+   ],
+   "note": "Tracked time is a floor. Gaps are untracked stretches between two blocks on a weekday, lunch included.",
+   "plan_hours": 40,
+   "supervising_hours": 11.3,
+   "supervising_percent": 35.0,
+   "total_hours": 32.4,
+   "untracked_gap_hours": 5.5,
+   "week": "2026-12-14 to 2026-12-20"
+  }
+ },
+ "agents": {
+  "tool": "friday_close",
+  "args": {
+   "week_of": "2026-12-14"
+  },
+  "got": {
+   "after_the_fact_hours": 0.0,
+   "after_the_fact_percent": 0.0,
+   "by_client": [
+    {
+     "hours": 14.7,
+     "name": "Cove Hotel"
+    },
+    {
+     "hours": 11.5,
+     "name": "Juno Foods"
+    },
+    {
+     "hours": 6.2,
+     "name": "North Clinic"
+    }
+   ],
+   "by_client_and_type": [
+    {
+     "hours": 8.1,
+     "name": "Cove Hotel / Retainer"
+    },
+    {
+     "hours": 7.7,
+     "name": "Juno Foods / Build"
+    },
+    {
+     "hours": 6.7,
+     "name": "Cove Hotel / Build"
+    },
+    {
+     "hours": 5.5,
+     "name": "North Clinic / Build"
+    },
+    {
+     "hours": 3.8,
+     "name": "Juno Foods / Recruiting"
+    },
+    {
+     "hours": 0.7,
+     "name": "North Clinic / Admin"
+    }
+   ],
+   "gaps": [
+    {
+     "date": "2026-12-14",
+     "from": "12:44",
+     "minutes": 46,
+     "to": "13:30"
+    },
+    {
+     "date": "2026-12-15",
+     "from": "12:30",
+     "minutes": 95,
+     "to": "14:05"
+    },
+    {
+     "date": "2026-12-16",
+     "from": "12:15",
+     "minutes": 45,
+     "to": "13:00"
+    },
+    {
+     "date": "2026-12-17",
+     "from": "10:30",
+     "minutes": 100,
+     "to": "12:10"
+    },
+    {
+     "date": "2026-12-18",
+     "from": "12:35",
+     "minutes": 45,
+     "to": "13:20"
+    }
+   ],
+   "note": "Tracked time is a floor. Gaps are untracked stretches between two blocks on a weekday, lunch included.",
+   "plan_hours": 40,
+   "supervising_hours": 11.3,
+   "supervising_percent": 35.0,
+   "total_hours": 32.4,
+   "untracked_gap_hours": 5.5,
+   "week": "2026-12-14 to 2026-12-20"
+  }
+ },
+ "invoice": {
+  "tool": "entries",
+  "args": {
+   "from": "2026-12-14",
+   "to": "2026-12-18",
+   "client": "Cove Hotel"
+  },
+  "got": {
+   "entries": [
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-18T11:20:00-05:00",
+     "hours": 2.3,
+     "mode": "attended",
+     "start": "2026-12-18T09:05:00-05:00",
+     "status": "switched",
+     "task": "Handbook, final read",
+     "work_type": "Retainer"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-17T16:05:00-05:00",
+     "hours": 1.8,
+     "mode": "supervising",
+     "start": "2026-12-17T14:20:00-05:00",
+     "status": "switched",
+     "task": "Agent builds onboarding portal",
+     "work_type": "Build"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-17T10:30:00-05:00",
+     "hours": 1.5,
+     "mode": "attended",
+     "start": "2026-12-17T09:00:00-05:00",
+     "status": "switched",
+     "task": "Exit interview prep",
+     "work_type": "Retainer"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-16T15:10:00-05:00",
+     "hours": 2.2,
+     "mode": "attended",
+     "start": "2026-12-16T13:00:00-05:00",
+     "status": "switched",
+     "task": "Onboarding portal fixes",
+     "work_type": "Build"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-15T12:30:00-05:00",
+     "hours": 0.8,
+     "mode": "attended",
+     "start": "2026-12-15T11:40:00-05:00",
+     "status": "switched",
+     "task": "Call with the GM",
+     "work_type": "Retainer"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-15T11:40:00-05:00",
+     "hours": 2.8,
+     "mode": "supervising",
+     "start": "2026-12-15T08:55:00-05:00",
+     "status": "switched",
+     "task": "Agent builds onboarding portal",
+     "work_type": "Build"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-14T15:45:00-05:00",
+     "hours": 2.3,
+     "mode": "attended",
+     "start": "2026-12-14T13:30:00-05:00",
+     "status": "switched",
+     "task": "Holiday pay policy",
+     "work_type": "Retainer"
+    },
+    {
+     "after_the_fact": false,
+     "client": "Cove Hotel",
+     "end": "2026-12-14T10:16:00-05:00",
+     "hours": 1.2,
+     "mode": "attended",
+     "start": "2026-12-14T09:02:00-05:00",
+     "status": "switched",
+     "task": "Handbook edits",
+     "work_type": "Retainer"
+    }
+   ],
+   "matching": 8,
+   "shown": 8,
+   "total_hours": 14.7
+  }
+ }
+}
