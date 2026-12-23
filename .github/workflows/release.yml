@@ -34,6 +34,12 @@ jobs:
         shell: powershell
         timeout-minutes: 4
         run: ./scripts/windows-smoke.ps1; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Upgrade the last release to it
+        shell: powershell
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/windows-upgrade.ps1 -New src-tauri/target/release/bundle/nsis/*-setup.exe; if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Publish
         shell: bash
         env:
