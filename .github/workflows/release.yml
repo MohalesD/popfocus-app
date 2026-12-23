@@ -1,7 +1,7 @@
 name: Release
 
 # Publish a release on GitHub with a new tag like v0.7.0, or push the tag: tests, builds the Windows installer, clicks through it
-# on real Windows, then attaches it with its checksum.
+# on real Windows, scans it with Microsoft Defender, then attaches it with its checksum.
 on:
   push:
     tags: ["v*"]
@@ -26,6 +26,10 @@ jobs:
       - run: npx vitest run
       - run: cargo test --manifest-path core/Cargo.toml
       - run: npx tauri build
+      - name: Scan it with Microsoft Defender
+        shell: powershell
+        timeout-minutes: 6
+        run: ./scripts/defender-scan.ps1 -Files src-tauri/target/release/bundle/nsis/*-setup.exe, src-tauri/target/release/popfocus.exe; exit $LASTEXITCODE
       - name: Click through it on Windows
         shell: powershell
         timeout-minutes: 4

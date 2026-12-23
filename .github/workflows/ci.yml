@@ -41,8 +41,13 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npx tauri build
+      - name: Scan it with Microsoft Defender
+        shell: powershell
+        timeout-minutes: 6
+        run: ./scripts/defender-scan.ps1 -Files src-tauri/target/release/bundle/nsis/*-setup.exe, src-tauri/target/release/popfocus.exe; exit $LASTEXITCODE
       - name: Click through it on Windows
         id: smoke
+        if: always()
         shell: powershell
         timeout-minutes: 4
         run: ./scripts/windows-smoke.ps1 | Tee-Object smoke-result.txt; if ($LASTEXITCODE) { exit $LASTEXITCODE }
