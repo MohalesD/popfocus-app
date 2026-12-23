@@ -2,7 +2,7 @@
 # does: PopFocus open with a clock running, the installer clicked through page by
 # page on its default choices. Then it breaks the upgrade on purpose, the way
 # 0.7.0 did, to prove this check would notice.
-param([Parameter(Mandatory)][string]$New, [string]$Old = "", [string]$Out = "smoke")
+param([Parameter(Mandatory)][string]$New, [string]$Old = "", [string]$Out = "smoke", [switch]$AsAdmin)
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = "Tls12"
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -55,7 +55,17 @@ function Shot {
 }
 # Clicks through on the defaults. Gives back what it saw, and any error box.
 function ClickThrough($installer) {
-  $p = Start-Process $installer -PassThru; $seen = @(); $errors = @(); $last = ""; $end = (Get-Date).AddSeconds(75)
+  if ($AsAdmin) { $p = Start-Process $installer -PassThru }
+  else {
+    # Everything on GitHub's machine runs as administrator. People don't, and the installer behaves differently: drop those rights.
+    $was = Get-Date; $name = [IO.Path]::GetFileNameWithoutExtension($installer)
+    & runas.exe /trustlevel:0x20000 "`"$installer`"" | Out-Null
+    $p = $null
+    for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep -Milliseconds 250; $p = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $was.AddSeconds(-1) } | Select-Object -First 1 }
+    if (-not $p) { return [pscustomobject]@{ Done = $false; Seen = @(); Errors = @("the installer didn't start") } }
+    $null = $p.Handle
+  }
+  $seen = @(); $errors = @(); $last = ""; $end = (Get-Date).AddSeconds(75)
   while (-not $p.HasExited -and (Get-Date) -lt $end) {
     Start-Sleep -Milliseconds 600
     $ids = @($p.Id) + @(Get-Process -Name "uninstall", "Un_*", "Au_*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
@@ -68,6 +78,7 @@ function ClickThrough($installer) {
     if (@($errors | Where-Object { $_ -match "Unable to uninstall" }).Count) { break }
   }
   $done = $p.HasExited
+  if (-not $done -and -not $errors.Count) { Get-CimInstance Win32_Process | Where-Object { $_.Name -match "popfocus|setup|explorer" } | ForEach-Object { Write-Host "INFO  still there: $($_.ProcessId) from $($_.ParentProcessId) $($_.Name) $($_.CommandLine)" } }
   if (-not $done) { Get-Process -Name "uninstall", "Un_*", "Au_*" -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   [pscustomobject]@{ Done = $done; Seen = $seen; Errors = $errors }
 }
@@ -125,7 +136,7 @@ Check "settings kept" ($c.week_plan_h -eq 33 -and $c.log_folder -eq $log)
 if (Test-Path $manKey) { Remove-Item $manKey -Recurse }
 LookOlder
 $bad = ClickThrough $New
-Check "a broken upgrade is caught" ($bad.Errors.Count -gt 0) ("($($bad.Errors.Count) error boxes)")
+Check "a broken upgrade is caught" (@($bad.Errors | Where-Object { $_ -match "Unable to uninstall|Error launching" }).Count -gt 0) ("($($bad.Errors.Count) error boxes)")
 Get-Process popfocus -ErrorAction SilentlyContinue | Stop-Process -Force
 if ($script:fail.Count) { "FAILED: " + ($script:fail -join ", "); exit 1 }
 "All upgrade checks passed."
