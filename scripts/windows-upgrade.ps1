@@ -55,13 +55,7 @@ function Shot {
 }
 # Clicks through on the defaults. Gives back what it saw, and any error box.
 function ClickThrough($installer) {
-  # Everything on GitHub's machine runs as administrator. People don't, and the installer behaves differently: drop those rights.
-  $was = Get-Date; $name = [IO.Path]::GetFileNameWithoutExtension($installer)
-  & runas.exe /trustlevel:0x20000 "`"$installer`"" | Out-Null
-  $p = $null
-  for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep -Milliseconds 250; $p = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $was.AddSeconds(-1) } | Select-Object -First 1 }
-  if (-not $p) { return [pscustomobject]@{ Done = $false; Seen = @(); Errors = @("the installer didn't start") } }
-  $null = $p.Handle
+  $p = Start-Process $installer -PassThru
   $seen = @(); $errors = @(); $last = ""; $pressed = Get-Date; $end = (Get-Date).AddSeconds(75)
   while (-not $p.HasExited -and (Get-Date) -lt $end) {
     Start-Sleep -Milliseconds 600

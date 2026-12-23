@@ -1,0 +1,14 @@
+name: probe
+on: { push: { branches: [upgrade-test] } }
+jobs:
+  p:
+    runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { how: [plain, dropped] } }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        timeout-minutes: 6
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          Invoke-WebRequest https://github.com/MohalesD/popfocus-app/releases/download/v0.7.0/PopFocus-setup.exe -OutFile $env:TEMP/new-setup.exe -UseBasicParsing
+          ./scripts/probe-${{ matrix.how }}.ps1 -New $env:TEMP/new-setup.exe; exit $LASTEXITCODE
