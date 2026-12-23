@@ -84,6 +84,6 @@ Issues and forks are welcome. It's a small tool I use every day, so I'll say no 
 
 ## Credit
 
-Created by **[Mohales Deis](https://www.linkedin.com/in/mohalesdeis)** in Miami, December 2026, working with Claude Code.
+Created by **[Mohales Deis](https://www.linkedin.com/in/mohalesdeis)** in Miami, December 2026, working with Claude Code. Inspired by the client work I do at my company, Poprouser.
 
 Copyright (c) 2026 Mohales Deis. [MIT license](LICENSE): use it, change it, share it, sell it. Just keep the copyright notice with it. Other people's work inside it is credited in [THIRD_PARTY.md](THIRD_PARTY.md). PopFocus isn't affiliated with Anthropic.
