@@ -3,12 +3,16 @@ on: { push: { branches: [upgrade-test] } }
 jobs:
   p:
     runs-on: windows-latest
-    strategy: { fail-fast: false, matrix: { how: ["", "-AsAdmin"] } }
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
-        timeout-minutes: 6
-        env: { GH_TOKEN: "${{ github.token }}" }
+        timeout-minutes: 4
         run: |
-          Invoke-WebRequest https://github.com/MohalesD/popfocus-app/releases/download/v0.7.0/PopFocus-setup.exe -OutFile $env:TEMP/new-setup.exe -UseBasicParsing
-          ./scripts/windows-upgrade.ps1 -New $env:TEMP/new-setup.exe ${{ matrix.how }}; exit $LASTEXITCODE
+          function T($name, $code) { $j = Start-Job $code; $ok = Wait-Job $j -Timeout 15; "RESULT  ${name}: $(if ($ok) { 'returned ' + (Receive-Job $j 2>&1 | Out-String).Trim() } else { 'HUNG' })"; Stop-Job $j -ErrorAction SilentlyContinue }
+          T "plain start" { (Start-Process notepad -PassThru).Id }
+          T "shell application object" { (New-Object -ComObject Shell.Application).ShellExecute("notepad.exe") }
+          T "list explorer windows" { (New-Object -ComObject Shell.Application).Windows().Count }
+          T "find the desktop window" { $w = (New-Object -ComObject Shell.Application).Windows(); $h = 0; $d = $w.FindWindowSW(0, $null, 8, [ref]$h, 1); "desktop $($d -ne $null) hwnd $h" }
+          T "start through the desktop" { $w = (New-Object -ComObject Shell.Application).Windows(); $h = 0; $d = $w.FindWindowSW(0, $null, 8, [ref]$h, 1); $d.Document.Application.ShellExecute("notepad.exe") ; "asked" }
+          Start-Sleep 2
+          "RESULT  notepads: $(@(Get-Process notepad -ErrorAction SilentlyContinue).Count), session $((Get-Process -Id $PID).SessionId), explorer sessions $((Get-Process explorer).SessionId -join ','), responding $((Get-Process explorer).Responding -join ',')"
