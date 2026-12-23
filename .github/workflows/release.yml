@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.7.0: tests, builds the Windows installer, clicks through it
-# on real Windows, then publishes it with its checksum.
+# Publish a release on GitHub with a new tag like v0.7.0, or push the tag: tests, builds the Windows installer, clicks through it
+# on real Windows, then attaches it with its checksum.
 on:
   push:
     tags: ["v*"]
@@ -38,4 +38,6 @@ jobs:
         run: |
           cp src-tauri/target/release/bundle/nsis/*-setup.exe PopFocus-setup.exe
           sha256sum PopFocus-setup.exe > PopFocus-setup.exe.sha256
-          gh release create "$TAG" PopFocus-setup.exe PopFocus-setup.exe.sha256 THIRD_PARTY_LICENSES.txt --title "PopFocus $TAG" --notes "Download **PopFocus-setup.exe** and run it. It isn't code-signed, so Windows will warn you: choose **More info**, then **Run anyway**. What changed is in [the changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/changelog.md)."
+          # Publishing a release on GitHub makes the tag, so the release may already be there.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "PopFocus $TAG" --notes "Download **PopFocus-setup.exe** and run it. It isn't code-signed, so Windows will warn you: choose **More info**, then **Run anyway**. What changed is in [the changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/changelog.md)."
+          gh release upload "$TAG" PopFocus-setup.exe PopFocus-setup.exe.sha256 THIRD_PARTY_LICENSES.txt --clobber
