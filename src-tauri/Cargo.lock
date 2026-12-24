@@ -2728,7 +2728,7 @@ dependencies = [
 
 [[package]]
 name = "popfocus"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "chrono",
  "popfocus-core",
@@ -2748,7 +2748,7 @@ dependencies = [
 
 [[package]]
 name = "popfocus-core"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "chrono",
  "csv",

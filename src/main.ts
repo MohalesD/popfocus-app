@@ -546,7 +546,7 @@ function firstRun() {
   if (!firstDraft.folder && s.suggested_folder) firstDraft.folder = s.suggested_folder;
   return `<p class="note">Everything stays in your own folder. PopFocus makes no network calls.</p>
     <h4><label for="f-name">Your name</label></h4><input id="f-name" type="text" maxlength="40" value="${esc(firstDraft.name)}" placeholder="Shown in the user column of the CSV">
-    <h4>Log folder</h4><p class="note" style="margin:0 0 6px;word-break:break-all">${esc(firstDraft.folder || "Not picked yet")}</p>
+    <h4>Log folder</h4><p class="note">Used PopFocus before? Pick the same folder and your clients, tickets and settings come back.</p><p class="note" style="margin:0 0 6px;word-break:break-all">${esc(firstDraft.folder || "Not picked yet")}</p>
     <button class="btn" data-act="first-folder">Choose folder</button>
     <h4>Preset (optional)</h4>
     <label class="btn" style="cursor:pointer;display:inline-block">${firstDraft.presetName ? esc(firstDraft.presetName) : "Import a preset file"}<input type="file" id="f-preset" accept=".json" hidden></label>

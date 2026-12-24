@@ -21,7 +21,7 @@ I work for several clients and kept forgetting to press start. So this one stays
 
 ## Your hours stay yours
 
-No account, no server, no telemetry, and the app makes no network calls. Your log is a CSV file in a folder you pick. If you connect Claude, the parts of the log it reads go to your own Claude account.
+No account, no server, no telemetry, and the app makes no network calls. Your log is a CSV file in a folder you pick, with a copy of your settings beside it, so picking that folder again brings everything back. If you connect Claude, the parts of the log it reads go to your own Claude account.
 
 ## Install
 

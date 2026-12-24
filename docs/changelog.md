@@ -2,6 +2,12 @@
 
 Newest first. The top entry shows in the app under Settings, About. A test fails if its number and the app's version differ.
 
+## 0.7.1 (2026-12-24)
+
+- **Your setup can't vanish any more.** If the settings file is damaged or locked when PopFocus opens, it uses its last good copy. Before, it started over and saved blank settings on top.
+- **Pick your log folder and everything comes back:** clients, work types, tickets and settings, even on a new PC. A small copy, popfocus-settings.json, now sits beside your hours.
+- The setup screen can be captured in a screenshot.
+
 ## 0.7.0 (2026-12-23)
 
 - **Commands for Claude.** In Claude Code, type / and popfocus: today, week, gaps or invoice.
