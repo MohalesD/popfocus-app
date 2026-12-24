@@ -236,7 +236,7 @@ function smallView(s: Snapshot) {
   const line = (t: string, px: number) => `<span class="client" style="font-size:${px}px">${esc(t)}</span>`;
   const inside = session
     ? `<span class="msg two" data-breath-word style="font-size:12px"></span><span class="count" data-breath-left style="font-size:19px;min-height:19px"></span>`
-    : ask?.who ? line(ask.say, 12) + line(ask.who, 16)
+    : ask?.who ? line(ask.say, 12) + line(ask.who, ask.who.length < 6 ? 16 : ask.who.length < 7 ? 14 : 12)
     : line(ask?.say ?? (o ? abbrClient(o.client) : "OFF"), 12) + clockHtml(o?.elapsed_ms ?? null, 19);
   return `<div class="abs ${o?.paused ? "paused" : ""} ${alarm.on ? "shake" : ""} ${ask ? "ask" : ""}" data-hit data-drag data-act="expand" id="small-tub" role="button" tabindex="0" aria-label="${esc(ask ? `${ask.say} ${ask.who ?? ""}. ` : "")}${esc(title)}"
       style="left:${SMALL.x}px;top:${SMALL.y}px;width:${SMALL.w}px;height:${SMALL.h}px;cursor:pointer">
@@ -253,10 +253,10 @@ type Answer = [act: string, label: string];
 function smallAsk(s: Snapshot): { say: string; who?: string; yes?: Answer; no?: Answer } | null {
   const o = s.open;
   // The whole name when it fits the label, the ticket's short one when it doesn't.
-  const who = (name: string) => `${name.length <= 7 ? name : abbrClient(name)}?`;
+  const who = (name: string) => `${name.length <= 6 ? name : abbrClient(name)}?`;
   if (alarm.on) return null;
   const cd = care && CARE.find((c) => c.id === care!.r);
-  if (cd) return { say: cd.small, yes: ["care-go", cd.goSmall], no: ["care-later", "Later"] };
+  if (cd) return { say: cd.small[0], who: cd.small[1], yes: ["care-go", cd.goSmall], no: ["care-later", "Later"] };
   if (prompt?.kind === "returned" && o?.paused) return { say: "RESUME", who: who(o.client), yes: ["pause", "Yes"], no: ["expand", "No"] };
   if (prompt?.kind === "returned" && !o) return s.last ? { say: "BACK ON", who: who(s.last.client), yes: ["again", "Yes"], no: ["expand", "No"] } : { say: "PICK ONE" };
   if (prompt?.kind === "nudge" && o) return { say: "STILL ON", who: who(o.client), yes: ["nudge-yes", "Yes"], no: ["nudge-no", "No"] };
@@ -268,8 +268,13 @@ function smallAsk(s: Snapshot): { say: string; who?: string; yes?: Answer; no?: 
 
 /** One or two buttons across the foot of the small bucket, in place of its usual one. */
 function answers(...list: (Answer | undefined)[]) {
-  const all = list.filter((a) => !!a), gap = 4, w = (SMALL.w - gap * (all.length - 1)) / all.length;
-  return all.map(([act, label], i) => `<button class="abs bbtn answer${i ? " no" : ""}" data-hit data-act="${act}" style="left:${SMALL.x + i * (w + gap)}px;top:${SMALL.y + 78}px;width:${w}px;height:30px">${label}</button>`).join("");
+  const all = list.filter((a) => !!a), n = all.reduce((t, a) => t + a[1].length + 3, 0); // a longer word gets a wider button
+  let x = SMALL.x;
+  return all.map(([act, label], i) => {
+    const w = (SMALL.w * (label.length + 3)) / n, left = x;
+    x += w;
+    return `<button class="abs bbtn answer${i ? " no" : ""}" data-hit data-act="${act}" style="left:${left}px;top:${SMALL.y + 78}px;width:${w}px;height:30px">${label}</button>`;
+  }).join("");
 }
 
 /** The recent tickets, beside the small bucket while the pointer is on it. */

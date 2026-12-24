@@ -78,7 +78,7 @@ Check "Yes resumes it" ($null -eq (Block).paused_since -and (Block).client_id -e
 Check "Yes keeps it small" (Same (Rect) $r1)
 [W]::SetCursorPos(900, 600) | Out-Null; Start-Sleep 1
 Point 226 60; Shot "2c-pointing"
-Point 360 25; Click; Shot "2d-switched"
+Point 360 66; Click; Shot "2d-switched"
 Check "a ticket beside it switches" ((Block).client_id -eq "green-heron" -and (Block).type_id -eq "sales") (Block).client_id
 Check "switching keeps it small" (Same (Rect) $r1)
 Check "the finished block is in the log" (@(Get-Content (Join-Path $log "popfocus-time-log.csv") | Where-Object { $_ -match "MARLOW" }).Count -eq 1)
