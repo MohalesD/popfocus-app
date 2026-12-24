@@ -55,7 +55,10 @@ button { cursor: pointer; }
 .more:hover { color: var(--ink); background: var(--tk-hover); }
 
 /* Digits: fixed-width cells so the clock never jiggles. */
-.clock { font-weight: 700; display: inline-flex; justify-content: center; line-height: 1; }
+/* Past an hour there are more digits, and they stay clear of the ticket's notches. */
+.clock[data-n="7"] { --fit: .84; }
+.clock[data-n="8"] { --fit: .74; }
+.clock { font-size: calc(var(--px) * var(--fit, 1)); font-weight: 700; display: inline-flex; justify-content: center; line-height: 1; }
 .clock span { display: inline-block; width: .6em; text-align: center; }
 .clock span.c { width: .3em; }
 .paused .clock { color: var(--sub); animation: blink 1s steps(1) infinite; }
@@ -106,6 +109,8 @@ button { cursor: pointer; }
   flex-direction: column;
   color: var(--ink);
 }
+/* On the bucket's other side, the dots face it from there. */
+.panel.left { border-left: 2px solid var(--out); border-right: 4px dotted var(--out); }
 .tabs { display: flex; border-bottom: 2px solid var(--out); flex: none; }
 .tab { flex: 1; border: 0; background: transparent; padding: 8px 0 7px; font-weight: 700; font-size: 13px; color: var(--sub); }
 .tab:hover { color: var(--ink); background: var(--chip); }
@@ -166,7 +171,7 @@ input::placeholder { color: var(--sub); opacity: .8; }
 [data-look="simple"] .shake { animation: none; }
 [data-look="simple"] .ticket { border-top: 2px solid var(--out); }
 [data-look="simple"] .ticket:hover { border-top-width: 3px; }
-[data-look="simple"] .panel { border-left: 2px solid var(--out); }
+[data-look="simple"] .panel { border-left: 2px solid var(--out); border-right: 2px solid var(--out); }
 [data-look="simple"] .paused .clock { animation: none; }
 .day-line { height: 3px; background: var(--rule); }
 .day-line i { display: block; height: 100%; background: var(--s1); }
@@ -242,7 +247,7 @@ dl.keys dd { margin: 0; color: var(--sub); }
 .say { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 4px; }
 .ring { position: absolute; border: 3px solid var(--berry); pointer-events: none; animation: ring 1.4s ease-in-out infinite; z-index: 3; }
 @keyframes ring { 50% { outline: 5px solid rgba(241, 84, 63, .35); } }
-.lead { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+.lead { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: -1; }
 .lead path { fill: none; stroke: var(--berry); stroke-width: 3; }
 .coach { background: var(--panel); border: 2px solid var(--out); padding: 14px 16px; color: var(--ink); }
 .coach h3 { font-size: 18px; margin: 2px 0 6px; }
@@ -264,6 +269,8 @@ dl.keys dd { margin: 0; color: var(--sub); }
 .gap p { margin: 0 0 6px; }
 .stand { position: absolute; inset: 0; width: 0; height: 0; }
 .stand.tip-over { transform-origin: 210px 322px; animation: tip-over 2.2s ease-in-out; }
+.stand.tip-over.left { transform-origin: 60px 322px; animation-name: tip-left; }
+@keyframes tip-left { 0%, 100% { transform: rotate(0); } 18%, 62% { transform: rotate(-17deg); } }
 @keyframes tip-over { 0%, 100% { transform: rotate(0); } 18%, 62% { transform: rotate(17deg); } }
 .drop { animation: drop 420ms cubic-bezier(.3, 1.3, .5, 1) both; }
 @keyframes drop { from { transform: translateY(-46px); opacity: 0; } }

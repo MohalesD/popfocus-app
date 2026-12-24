@@ -83,6 +83,26 @@ Check "a ticket beside it switches" ((Block).client_id -eq "green-heron" -and (B
 Check "switching keeps it small" (Same (Rect) $r1)
 Check "the finished block is in the log" (@(Get-Content (Join-Path $log "popfocus-time-log.csv") | Where-Object { $_ -match "MARLOW" }).Count -eq 1)
 
+# Drag it into the bottom left corner, onto the taskbar. It comes back above it, opens whole, and goes home again.
+$a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+function Inside($r) { $r.L -ge $a.Left -and $r.T -ge $a.Top -and $r.R -le $a.Right -and $r.B -le $a.Bottom }
+function Say($r) { "$($r.L),$($r.T) to $($r.R),$($r.B) in $($a.Right)x$($a.Bottom)" }
+Point 226 50; $c = [System.Windows.Forms.Cursor]::Position
+[W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 200
+1..20 | ForEach-Object { [W]::SetCursorPos([int]($c.X + (5 - $c.X) * $_ / 20), [int]($c.Y + (760 - $c.Y) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 60 }
+Shot "2e-dragging"
+[W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2; Shot "2f-let-go"
+$home0 = Rect
+Check "a drag moves it" ($home0.T -gt $r1.T + 200) (Say $home0)
+Check "let go on the taskbar, it sits above it" ($home0.T + 124 -eq $a.Bottom -and $home0.L + 178 -eq $a.Left) (Say $home0)
+Point 226 50; Click; $open = Rect; Shot "2g-opened"
+Check "it opens whole in the corner" ((Inside $open) -and ($open.B - $open.T) -gt 400) (Say $open)
+[W]::SetCursorPos(107, $a.Bottom - 69) | Out-Null; Start-Sleep -Milliseconds 600; Click; Shot "2h-panel"
+$cfg = Get-Content (Join-Path $data "config.json") -Raw | ConvertFrom-Json
+Check "the panel opens and nothing moves" ($cfg.size -eq "full" -and (Same (Rect) $open)) (Say (Rect))
+[W]::SetCursorPos(46, $a.Bottom - 69) | Out-Null; Start-Sleep -Milliseconds 600; Click; Shot "2i-small-again"
+Check "it shrinks back to its corner" (Same (Rect) $home0) (Say (Rect))
+
 # Tray: the message Windows sends for a right-click on the icon (tray-icon crate: 6002, WM_RBUTTONUP).
 $tray = [W]::Find($app.Id, "tray_icon_app") | Select-Object -First 1
 Check "tray icon exists" ($null -ne $tray)

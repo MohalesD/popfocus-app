@@ -6,7 +6,7 @@
 mod imp {
     use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, SwitchDesktop};
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON, VK_RBUTTON};
 
     const DESKTOP_SWITCHDESKTOP: u32 = 0x0100;
 
@@ -20,6 +20,12 @@ mod imp {
         // Both are 32-bit tick counts; wrapping_sub handles the 49-day rollover.
         let now = unsafe { GetTickCount() };
         now.wrapping_sub(info.dwTime) as i64
+    }
+
+    /// Still holding the mouse, so a drag isn't over. Either button: they can be swapped.
+    pub fn button_down() -> bool {
+        // SAFETY: plain Win32 calls, no pointers.
+        unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 || GetAsyncKeyState(VK_RBUTTON as i32) < 0 }
     }
 
     /// The lock screen runs on a separate desktop, so the input desktop can't be
@@ -195,7 +201,10 @@ mod imp {
     pub fn is_locked() -> bool {
         false
     }
+    pub fn button_down() -> bool {
+        false
+    }
 }
 
-pub use imp::{idle_ms, is_locked};
+pub use imp::{button_down, idle_ms, is_locked};
 pub use watch::{front_title, mic_user};

@@ -57,6 +57,8 @@ export interface Snapshot {
   log_folder: string | null;
   suggested_folder: string | null;
   size: Size;
+  /** Where the page draws in its window, and the panel's place. Only the app has one. */
+  view?: { ox: number; oy: number; px: number; py: number; ph: number };
   theme: Theme;
   look: Look;
   popcorn: boolean;
@@ -132,6 +134,7 @@ export async function call<T = Snapshot>(cmd: string, args: Record<string, unkno
 
 export async function on(name: "pf-event", cb: (e: PfEvent) => void): Promise<void>;
 export async function on(name: "pf-open", cb: (view: string) => void): Promise<void>;
+export async function on(name: "pf-blank", cb: () => void): Promise<void>;
 export async function on(name: "pf-changed", cb: () => void): Promise<void>;
 export async function on(name: "pf-hover", cb: (h: { over: boolean; left: boolean }) => void): Promise<void>;
 export async function on(name: string, cb: (p: never) => void): Promise<void> {

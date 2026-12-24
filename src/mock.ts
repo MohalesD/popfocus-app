@@ -92,10 +92,10 @@ export class Mock {
     return this.items.find((i) => i.id === id)?.name ?? id;
   }
 
-  /** Made-up totals over the first three clients, biggest first. */
+  /** Made-up totals over the first three clients, or as many as there are, biggest first. */
   split(...min: number[]): [string, number][] {
     const c = this.items.filter((i) => i.kind === "client");
-    return min.map((m, i) => [c[i].name, m] as [string, number]).filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1]);
+    return min.flatMap((m, i) => (c[i] && m > 0 ? [[c[i].name, m] as [string, number]] : [])).sort((a, b) => b[1] - a[1]);
   }
 
   snap(): Snapshot {
