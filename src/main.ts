@@ -78,10 +78,18 @@ let waiting: PfEvent[] = [];
 let savedUntil = 0;
 const SAVES = ["set_settings", "set_quick", "update_item", "add_item", "set_folder", "import_preset"];
 
+/** Where the real window stands. Kept apart from the snapshot, since a practice one knows nothing about windows. */
+let view: Snapshot["view"];
+async function callApp<T = Snapshot>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  const r = await callReal<T>(cmd, args);
+  view = (r as Snapshot | null)?.view ?? view;
+  return r;
+}
+
 async function call<T = Snapshot>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const practice = tour ?? demo;
-  if (!practice || ["set_hit_regions", "hide_window", "quit_app", "context_menu"].includes(cmd)) return callReal<T>(cmd, args);
-  if (cmd === "set_size") await callReal(cmd, args);
+  if (!practice || ["set_hit_regions", "hide_window", "quit_app", "context_menu"].includes(cmd)) return callApp<T>(cmd, args);
+  if (cmd === "set_size") await callApp(cmd, args);
   return practice.mock.call(cmd, args) as T;
 }
 let editMode = false;
@@ -172,7 +180,7 @@ function key(s: Snapshot) {
 
 /** Draw from where Rust says the bucket is in the window. */
 function applyView() {
-  const v = inTauri ? snap?.view : null; // practice has none: the last real one stands
+  const v = view;
   if (!v) return;
   app.style.left = `${v.ox}px`;
   app.style.top = `${v.oy}px`;
@@ -1477,7 +1485,10 @@ async function refresh(force = false) {
 setupTips(app);
 void on("pf-event", (e) => onEvent(e));
 void on("pf-open", (v) => (endDemo(), v === "voice" ? void listen() : openPanel(v === "retro" ? "past" : "now")));
-void on("pf-changed", () => void refresh(true));
+void on("pf-changed", async () => {
+  if (tour || demo) await callApp("snapshot").catch(() => {}); // it may have been dragged
+  void refresh(true);
+});
 void on("pf-blank", () => void blank());
 if (inTauri) {
   // The room around the bucket is only see-through window. The app reports the pointer, since clicks and moves pass through there.
