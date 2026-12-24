@@ -7,6 +7,7 @@ Newest first. The top entry shows in the app under Settings, About. A test fails
 - **The tub always opens where it fits.** Keep it in any corner: it opens whole, above the taskbar, and shrinks back to the same spot.
 - **The panel is never cut off.** It slides up when the tub sits low, and opens on the left when there's no room on the right.
 - Let go of the tub on the taskbar or past the edge of the screen, and it slides back into view.
+- The walkthrough works again with fewer than three clients. It showed an error on the practice tub.
 - Past an hour, the clock no longer touches the ticket's notches.
 
 ## 0.8.0 (2026-12-24)

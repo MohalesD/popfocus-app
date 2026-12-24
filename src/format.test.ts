@@ -187,3 +187,14 @@ describe("tub colors", () => {
     expect([...body.matchAll(/^    ([A-Z]\w+),/gm)].map((m) => m[1].toLowerCase())).toEqual(TUBS.map((t) => t.id));
   });
 });
+
+describe("the walkthrough", () => {
+  it("runs before there are any tickets", () => {
+    const m = new Mock();
+    m.practice({ ...new Mock().snap(), quick: [] });
+    expect(m.call("set_size", { size: "full" }).size).toBe("full");
+    m.call("quick", { index: 0 });
+    expect(m.snap().open?.client).toBe("Acme");
+    expect(m.snap().totals.today_by_client).toHaveLength(1);
+  });
+});
