@@ -1,6 +1,6 @@
 [package]
 name = "popfocus-core"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = "PopFocus logic: block state machine, CSV and Markdown logging, categories, totals. No UI, no OS calls."
 license = "MIT"

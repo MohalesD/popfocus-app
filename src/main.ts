@@ -23,8 +23,9 @@ type Prompt = { kind: "returned"; has_block: boolean } | { kind: "nudge"; until:
 
 const app = document.getElementById("app")!;
 
-// Layout (CSS pixels). The bucket keeps the same spot in medium and large.
+// Layout (CSS pixels), from the bucket's own corner. core/src/place.rs uses the same numbers.
 const BX = 47, BY = 122;
+/** Beside the bucket. In the app, Rust moves it to the side with room, and up or down until all of it shows. */
 const PANEL = { x: 278, y: 8, w: 300, h: 484 };
 /** Room for the walkthrough card under an open panel. */
 const TOUR_CARD = 184;
@@ -128,7 +129,7 @@ const glyph = {
 
 function clockHtml(ms: number | null, px: number) {
   const txt = ms === null ? "0:00" : clock(ms);
-  return `<span class="clock" data-clock style="font-size:${px}px">${[...txt].map((c) => `<span class="${c === ":" ? "c" : ""}">${c}</span>`).join("")}</span>`;
+  return `<span class="clock" data-clock data-n="${txt.length}" style="--px:${px}px">${[...txt].map((c) => `<span class="${c === ":" ? "c" : ""}">${c}</span>`).join("")}</span>`;
 }
 
 async function run(cmd: string, args: Record<string, unknown> = {}) {
@@ -169,13 +170,47 @@ function key(s: Snapshot) {
   ]);
 }
 
+/** Draw from where Rust says the bucket is in the window. */
+function applyView() {
+  const v = inTauri ? snap?.view : null; // practice has none: the last real one stands
+  if (!v) return;
+  app.style.left = `${v.ox}px`;
+  app.style.top = `${v.oy}px`;
+  if (v.ph) Object.assign(PANEL, { x: v.px, y: v.py, h: v.ph });
+}
+
+const onLeft = () => PANEL.x < BX;
+
+/** How far the fanned-out tickets must slide to stay on the screen. */
+function fanShift(from: number, to: number) {
+  const a = app.getBoundingClientRect();
+  return inTauri ? Math.max(0, 2 - a.left - from) - Math.max(0, a.left + to + 2 - innerWidth) : 0;
+}
+
+/** Nothing shows until the next drawing, so the bucket is never seen in the wrong place. */
+let blankTimer: ReturnType<typeof setTimeout> | undefined;
+function blank() {
+  app.style.opacity = "0";
+  clearTimeout(blankTimer);
+  blankTimer = setTimeout(unblank, 600);
+  return new Promise<void>((done) => {
+    setTimeout(done, 60); // no frames come while the window is covered
+    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+  });
+}
+function unblank() {
+  clearTimeout(blankTimer);
+  app.style.opacity = "";
+}
+
 function render(force = false) {
   if (!snap) return;
+  applyView();
   document.documentElement.dataset.theme = snap.theme;
   document.documentElement.dataset.look = snap.look;
   paint(snap.tub_color, snap.theme);
   if (snap.size !== "icon") peek = null;
-  const k = key(snap);
+  const k = key(snap) + JSON.stringify(PANEL) + app.style.left + app.style.top;
   if (force || k !== structureKey) {
     structureKey = k;
     const focused = document.activeElement as HTMLElement | null;
@@ -183,7 +218,7 @@ function render(force = false) {
     const caret = focused instanceof HTMLInputElement ? focused.selectionStart : null;
     hideTip();
     const scroll = app.querySelector(".scroll")?.scrollTop ?? 0;
-    app.innerHTML = snap.size === "icon" && snap.configured ? smallView(snap) + trayHtml(snap) : `<div class="stand${pouring ? " tip-over" : ""}">${demo?.steps[demo.i]?.small ? `<div class="abs" style="left:${BX + (BUCKET.w - SMALL.w) / 2 - SMALL.x}px;top:${BY + 50}px">${smallView(snap)}</div>` : bucketView(snap)}</div>` + (tour ? (tour.open ? panelView(snap, PANEL.h - TOUR_CARD - 8) : "") + tourCard() : demo ? demoCard() : snap.size === "full" || !snap.configured ? panelView(snap) : "") + (pouring && !simple(snap) ? `<div class="abs" style="left:${BX + 160}px;top:${BY - 80}px;pointer-events:none">${arcSvg()}</div>` : "");
+    app.innerHTML = snap.size === "icon" && snap.configured ? smallView(snap) + trayHtml(snap) : `<div class="stand${pouring ? ` tip-over${onLeft() ? " left" : ""}` : ""}">${demo?.steps[demo.i]?.small ? `<div class="abs" style="left:${BX + (BUCKET.w - SMALL.w) / 2 - SMALL.x}px;top:${BY + 50}px">${smallView(snap)}</div>` : bucketView(snap)}</div>` + (tour ? (tour.open ? panelView(snap, PANEL.h - TOUR_CARD - 8) : "") + tourCard() : demo ? demoCard() : snap.size === "full" || !snap.configured ? panelView(snap) : "") + (pouring && !simple(snap) ? `<div class="abs" style="left:${onLeft() ? BX - 224 : BX + 160}px;top:${BY - 80}px;pointer-events:none${onLeft() ? ";transform:scaleX(-1)" : ""}">${arcSvg()}</div>` : "");
     const sc = app.querySelector(".scroll");
     if (sc) sc.scrollTop = toTop ? 0 : scroll;
     toTop = false;
@@ -198,6 +233,7 @@ function render(force = false) {
     reportRegions();
     if (tour) placeRing();
   }
+  unblank();
   tickLive();
 }
 
@@ -206,6 +242,7 @@ function tickLive() {
   document.querySelectorAll<HTMLElement>("[data-clock]").forEach((el) => {
     const txt = o ? clock(o.elapsed_ms) : "0:00";
     const spans = el.querySelectorAll("span");
+    el.dataset.n = `${txt.length}`;
     if (spans.length !== txt.length) el.innerHTML = [...txt].map((c) => `<span class="${c === ":" ? "c" : ""}">${c}</span>`).join("");
     else [...txt].forEach((c, i) => (spans[i].textContent = c));
   });
@@ -344,9 +381,10 @@ function ticketsHtml(s: Snapshot) {
   }
   // Open: 1 to 3 in the back row (higher), 4 to 6 in front, then Close.
   const tw = 68;
-  const back = BX + BUCKET.w / 2 - (3 * tw + 8) / 2;
+  const slide = fanShift(BX + BUCKET.w / 2 - (3 * (tw + 4) + 40) / 2, BX + BUCKET.w / 2 + (3 * (tw + 4) + 40) / 2);
+  const back = BX + BUCKET.w / 2 - (3 * tw + 8) / 2 + slide;
   for (let i = 0; i < 3; i++) html += ticketHtml(byIdx(i), i, back + i * (tw + 4), BY + 2 - V - 52, tw, H, true);
-  const front = BX + BUCKET.w / 2 - (3 * (tw + 4) + 40) / 2;
+  const front = BX + BUCKET.w / 2 - (3 * (tw + 4) + 40) / 2 + slide;
   for (let i = 3; i < 6; i++) html += ticketHtml(byIdx(i), i, front + (i - 3) * (tw + 4), BY + 2 - V, tw, H, true);
   html += `<button class="abs ticket all" data-hit data-act="tickets" style="left:${front + 3 * (tw + 4)}px;top:${BY + 12 - V}px;width:40px;height:${H - 10}px" aria-label="Close quick switches">Close</button>`;
   return html;
@@ -417,13 +455,13 @@ function bucketView(s: Snapshot) {
 function panelView(s: Snapshot, h = PANEL.h) {
   const t = (id: Tab, label: string) => `<button class="tab" role="tab" data-act="tab" data-tab="${id}" aria-selected="${tab === id}">${label}</button>`;
   if (!s.configured) {
-    return `<div class="abs panel" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${PANEL.h}px">
+    return `<div class="abs panel${onLeft() ? " left" : ""}" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${PANEL.h}px">
       <div class="tabs"><span class="tab" aria-selected="true" style="cursor:default;text-align:left;padding-left:12px">Set up PopFocus</span></div>
       <div class="scroll">${firstRun()}</div></div>`;
   }
   const body = tab === "switch" ? switchTab(s) : tab === "past" ? pastTab(s) : tab === "breaks" ? breaksTab(s) : tab === "settings" ? settingsTab(s) : nowTab(s);
   const err = error ?? s.last_error, sets = tab === "settings" || tab === "breaks";
-  return `<div class="abs panel" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${h}px">
+  return `<div class="abs panel${onLeft() ? " left" : ""}" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${h}px">
     <div class="tabs" role="tablist">${t("now", "Now")}${t("switch", "Switch")}${t("past", "Past")}${t("breaks", "Breaks")}${t("settings", "Settings")}
       <button class="tab x" data-act="panel" data-tip="Close panel" aria-label="Close panel">&times;</button></div>
     <div class="scroll">${body}</div>
@@ -643,7 +681,11 @@ function firstRun() {
 
 // ---------- actions ----------
 
-const setSize = (size: Size) => run("set_size", { size });
+async function setSize(size: Size) {
+  // Between small and big the bucket sits elsewhere in its window. The panel's room is already there.
+  if (inTauri && snap && (snap.size === "icon") !== (size === "icon")) await blank();
+  await run("set_size", { size });
+}
 
 function openPanel(t: Tab) {
   tab = t;
@@ -992,12 +1034,15 @@ function watchTour() {
   if (snap.size === "compact") void setSize("full");
 }
 
+/** Level with the bucket when there's room, and never past the panel's own bottom. */
+const cardTop = () => Math.max(PANEL.y, Math.min(112, PANEL.y + PANEL.h - 300));
+
 function tourCard() {
   const st = STEPS[tour!.step];
   const last = !st;
   const need = !!st?.done;
   return `<div class="ring" aria-hidden="true"></div><svg class="lead" width="586" height="500" aria-hidden="true"><path/></svg>
-    <div class="abs coach" data-hit role="dialog" aria-label="Walkthrough" style="left:${PANEL.x + (tour!.open ? 0 : 6)}px;top:${tour!.open ? PANEL.y + PANEL.h - TOUR_CARD : 112}px;width:${PANEL.w - (tour!.open ? 0 : 12)}px${tour!.open ? `;height:${TOUR_CARD}px` : ""}">
+    <div class="abs coach" data-hit role="dialog" aria-label="Walkthrough" style="left:${PANEL.x + (tour!.open ? 0 : 6)}px;top:${tour!.open ? PANEL.y + PANEL.h - TOUR_CARD : cardTop()}px;width:${PANEL.w - (tour!.open ? 0 : 12)}px${tour!.open ? `;height:${TOUR_CARD}px` : ""}">
       <p class="count2">Practice, ${Math.min(tour!.step + 1, STEPS.length)} of ${STEPS.length}</p>
       <h3>${last ? "That's all of it" : st.title}</h3>
       <p>${last ? (tour!.mock.items.some((i) => i.id === "acme") ? "Next, put your own clients on the tickets." : "Your real tub is right where you left it.") : (tour!.open && st.opened) || st.text}</p>
@@ -1014,15 +1059,16 @@ function placeRing() {
   if (!ring || !lead || !card) return;
   ring.hidden = !el;
   if (!el) return lead.setAttribute("d", "");
-  const shift = app.getBoundingClientRect().left; // the ring and the line are drawn inside the page's own frame
-  const place = (e: Element) => { const b = e.getBoundingClientRect(); return new DOMRect(b.left - shift, b.top, b.width, b.height); };
+  const { left: shift, top: drop } = app.getBoundingClientRect(); // the ring and the line are drawn inside the page's own frame
+  const place = (e: Element) => { const b = e.getBoundingClientRect(); return new DOMRect(b.left - shift, b.top - drop, b.width, b.height); };
   const c = place(card);
   let r = place(el);
   // A ticket's foot is hidden inside the tub, behind the red x: ring only what shows.
   if (el.classList.contains("ticket")) r = new DOMRect(r.left, r.top, r.width, BY - 6 - r.top);
   Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` });
   const y = Math.max(c.top + 14, Math.min(c.bottom - 14, r.top + r.height / 2));
-  lead.setAttribute("d", `M${c.left} ${y} H${(r.right + 5 + c.left) / 2} V${r.top + r.height / 2} H${r.right + 5}`);
+  const [from, to] = c.left < r.left ? [c.right, r.left - 5] : [c.left, r.right + 5];
+  lead.setAttribute("d", `M${from} ${y} H${(from + to) / 2} V${r.top + r.height / 2} H${to}`);
 }
 
 // ---------- the demo ----------
@@ -1115,7 +1161,7 @@ setInterval(() => {
 function demoCard() {
   const d = demo!, st = d.steps[d.i], n = d.steps.length;
   const gone = (d.heldAt ?? Date.now()) - d.from;
-  return `<div class="abs coach" data-hit role="dialog" aria-label="Demo" style="left:${PANEL.x + 6}px;top:112px;width:${PANEL.w - 12}px">
+  return `<div class="abs coach" data-hit role="dialog" aria-label="Demo" style="left:${PANEL.x + 6}px;top:${cardTop()}px;width:${PANEL.w - 12}px">
       <p class="count2">Demo, ${Math.min(d.i + 1, n)} of ${n}. Nothing is logged.</p>
       <h3>${esc(st?.title ?? "That's your setup")}</h3>
       <p>${esc(st?.text ?? "Change anything in Settings or Breaks, then press Demo again to see the difference.")}</p>
@@ -1432,9 +1478,9 @@ setupTips(app);
 void on("pf-event", (e) => onEvent(e));
 void on("pf-open", (v) => (endDemo(), v === "voice" ? void listen() : openPanel(v === "retro" ? "past" : "now")));
 void on("pf-changed", () => void refresh(true));
+void on("pf-blank", () => void blank());
 if (inTauri) {
-  // The room on the left is only see-through window. The app reports the pointer, since clicks and moves pass through there.
-  app.style.left = `${PAD}px`;
+  // The room around the bucket is only see-through window. The app reports the pointer, since clicks and moves pass through there.
   void on("pf-hover", (h) => hover(h.over, h.left));
 } else {
   const left = new URLSearchParams(location.search).get("side") === "left";

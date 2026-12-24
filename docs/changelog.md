@@ -2,6 +2,13 @@
 
 Newest first. The top entry shows in the app under Settings, About. A test fails if its number and the app's version differ.
 
+## 0.8.1 (2026-12-24)
+
+- **The tub always opens where it fits.** Keep it in any corner: it opens whole, above the taskbar, and shrinks back to the same spot.
+- **The panel is never cut off.** It slides up when the tub sits low, and opens on the left when there's no room on the right.
+- Let go of the tub on the taskbar or past the edge of the screen, and it slides back into view.
+- Past an hour, the clock no longer touches the ticket's notches.
+
 ## 0.8.0 (2026-12-24)
 
 - **Answer on the small tub.** When it asks if you're still on something, Yes and No are right there. Yes keeps it small. The same goes for coming back, breaks and switches.

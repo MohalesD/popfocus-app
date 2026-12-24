@@ -16,6 +16,7 @@ use std::time::Duration;
 use chrono::{Datelike, Duration as Days, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Weekday};
 use popfocus_core::care::{Care, CareInput, CarePlan, Reminder};
 use popfocus_core::logger::{LogOutcome, Logger};
+use popfocus_core::place;
 use popfocus_core::popup::{spot, tray_on_left, Rect};
 use popfocus_core::recent;
 use popfocus_core::record::{sanitize_task, Extras, LogRecord, RetroSpec};
@@ -280,6 +281,8 @@ pub struct Snapshot {
     log_folder: Option<String>,
     suggested_folder: Option<String>,
     size: SizeMode,
+    /// Where the page draws inside its window, and where the panel goes.
+    view: View,
     theme: Theme,
     look: Look,
     popcorn: bool,
@@ -364,6 +367,7 @@ fn snapshot_of(app: &AppHandle, s: &Inner) -> Snapshot {
         // Only setup asks; it reads the Drive folder, so not on every refresh.
         suggested_folder: if s.cfg.log_folder.is_none() { store::suggested_folder().map(|p| p.display().to_string()) } else { None },
         size: s.cfg.size,
+        view: app.state::<Desk>().0.lock().map(|d| d.view).unwrap_or_default(),
         theme: s.cfg.theme,
         look: s.cfg.look,
         popcorn: s.cfg.popcorn,
@@ -709,14 +713,8 @@ fn retro(app: AppHandle, state: State<AppState>, args: RetroArgs) -> CmdResult {
 
 #[tauri::command]
 fn set_size(app: AppHandle, state: State<AppState>, size: SizeMode) -> CmdResult {
-    if let Some(w) = app.get_webview_window("main") {
-        apply_size(&w, size);
-    }
-    with(&app, &state, |s| {
-        s.cfg.size = size;
-        s.save_all();
-        Ok(())
-    })
+    arrange(&app, size);
+    with(&app, &state, |_| Ok(()))
 }
 
 #[derive(Deserialize)]
@@ -1005,6 +1003,7 @@ fn spawn_click_through(app: AppHandle) {
     std::thread::spawn(move || {
         let mut ignoring = false;
         let mut hovering = false;
+        let (mut last, mut still_since, mut dragged, mut checked) = ((i32::MIN, 0), 0i64, false, 0i64);
         loop {
             std::thread::sleep(Duration::from_millis(40));
             let Some(w) = app.get_webview_window("main") else { continue };
@@ -1016,6 +1015,24 @@ fn spawn_click_through(app: AppHandle) {
             };
             let x = (cur.x - pos.x as f64) / scale;
             let y = (cur.y - pos.y as f64) / scale;
+            let now = now_ms();
+            // Minimized, Windows reports a spot far off any screen. That's no drag.
+            let down = w.is_minimized().unwrap_or(false);
+            if let (false, Ok(at), Ok(ready)) = (down, w.outer_position(), app.state::<Desk>().0.lock().map(|d| now > d.ready_ms)) {
+                if (at.x, at.y) != last {
+                    last = (at.x, at.y);
+                    still_since = now;
+                }
+                if ready && note_move(&app, last, scale) {
+                    dragged = true;
+                }
+                // Let go of it, or the screens changed (a laptop unplugged): bring all of it into view.
+                if ready && now - still_since > 200 && (dragged || now - checked > 2000) && !platform::button_down() {
+                    settle(&app);
+                    dragged = false;
+                    checked = now;
+                }
+            }
             let rects = app.state::<HitRegions>().0.lock().map(|r| r.clone()).unwrap_or_default();
             // No regions yet (page still loading): keep the whole window clickable.
             let over = rects.is_empty() || rects.iter().any(|[l, t, wd, ht]| x >= *l && x <= l + wd && y >= *t && y <= t + ht);
@@ -1042,10 +1059,8 @@ fn hide_window(app: AppHandle) {
 
 // ---------- Window, tray, shortcuts ----------
 
-/// Window sizes in logical pixels. Small is the bucket alone; medium adds room
-/// above the rim for the tickets; large adds the side panel to the right. The
-/// bucket keeps the same spot inside the window in medium and large, so the
-/// panel opens beside it without the bucket jumping.
+/// Sizes in logical pixels, for the small window and for what shows of the
+/// others. The big window's real size comes from `popfocus_core::place`.
 fn size_of(mode: SizeMode) -> (f64, f64) {
     match mode {
         SizeMode::Icon => (112.0, 132.0),
@@ -1054,36 +1069,163 @@ fn size_of(mode: SizeMode) -> (f64, f64) {
     }
 }
 
-/// See-through room beside the bucket, where the recent tickets open. It is
-/// always there on the left, at every size, so nothing ever has to move the
-/// window to show them. The small size has the same on the right, which also
-/// keeps the bucket in the middle when it sits between two screens. Clicks pass
-/// through it. `PAD` in src/main.ts is the same number, and a test checks.
+/// See-through room on both sides of the small bucket, where the recent tickets
+/// open. It is always there, so nothing ever has to move the window to show
+/// them. Clicks pass through it. `PAD` in src/main.ts is the same number, and a
+/// test checks.
 const PAD: f64 = 170.0;
 
 fn pad_px(scale: f64) -> i32 {
     (PAD * scale).round() as i32
 }
 
-/// Where the bucket itself is on the screen, without the room beside it.
+/// What the page needs to know about its window, in CSS pixels: how far in it
+/// starts drawing, and the panel's place from there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+struct View {
+    ox: f64,
+    oy: f64,
+    px: f64,
+    py: f64,
+    ph: f64,
+}
+
+struct DeskState {
+    view: View,
+    /// Where the window was last put. Anywhere else means it was dragged.
+    win: (i32, i32),
+    /// Where the small tub goes back to, until the big one is dragged.
+    home: Option<(i32, i32)>,
+    /// A move takes a moment to show up; until then a different spot isn't a drag.
+    ready_ms: i64,
+}
+pub struct Desk(Mutex<DeskState>);
+
+fn rect_of(p: &PhysicalPosition<i32>, s: &tauri::PhysicalSize<u32>) -> Rect {
+    Rect { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 }
+}
+
+fn work_of(m: &tauri::Monitor) -> Rect {
+    let a = m.work_area();
+    rect_of(&a.position, &a.size)
+}
+
+/// What shows of PopFocus on the screen, so the break card stays clear of it.
 fn seen(w: &WebviewWindow) -> Option<Rect> {
     let (p, scale) = (w.outer_position().ok()?, w.scale_factor().ok()?);
     let size = w.app_handle().state::<AppState>().0.lock().ok()?.cfg.size;
+    let v = w.app_handle().state::<Desk>().0.lock().ok()?.view;
+    if size == SizeMode::Full {
+        return Some(rect_of(&p, &w.outer_size().ok()?));
+    }
     let (wd, ht) = size_of(size);
-    Some(Rect { x: p.x + pad_px(scale), y: p.y, w: (wd * scale) as i32, h: (ht * scale) as i32 })
+    Some(Rect { x: p.x + (v.ox * scale).round() as i32, y: p.y + (v.oy * scale).round() as i32, w: (wd * scale) as i32, h: (ht * scale) as i32 })
 }
 
 fn opens_left(w: &WebviewWindow) -> bool {
     let (Some(b), Ok(Some(m)), Ok(scale)) = (seen(w), w.current_monitor(), w.scale_factor()) else { return false };
-    let a = m.work_area();
-    let work = Rect { x: a.position.x, y: a.position.y, w: a.size.width as i32, h: a.size.height as i32 };
-    tray_on_left(work, b, pad_px(scale))
+    tray_on_left(work_of(&m), b, pad_px(scale))
 }
 
-fn apply_size(w: &WebviewWindow, mode: SizeMode) {
-    let (wd, ht) = size_of(mode);
-    let room = if mode == SizeMode::Icon { 2.0 * PAD } else { PAD };
-    let _ = w.set_size(LogicalSize::new(wd + room, ht));
+struct Plan {
+    pos: (i32, i32),
+    home: Option<(i32, i32)>,
+    win: (i32, i32),
+    size: (f64, f64),
+    view: View,
+}
+
+/// Where everything goes at this size. `cfg.pos` is the corner of the page's
+/// drawing, the same as before 0.8.1, so older settings open in the same place.
+fn plan(app: &AppHandle, mode: SizeMode) -> Option<Plan> {
+    let w = app.get_webview_window("main")?;
+    let monitors = w.available_monitors().ok()?;
+    let screens: Vec<Rect> = monitors.iter().map(|m| rect_of(m.position(), m.size())).collect();
+    let (was, pos, setup) = app.state::<AppState>().0.lock().ok().map(|s| (s.cfg.size, s.cfg.pos, s.cfg.log_folder.is_none() || s.cfg.user.is_empty()))?;
+    let home = app.state::<Desk>().0.lock().ok()?.home;
+    let small = |m: SizeMode| m == SizeMode::Icon;
+    let pos = pos.or_else(|| {
+        let m = w.primary_monitor().ok().flatten()?;
+        let (a, k) = (work_of(&m), m.scale_factor());
+        Some((a.x + a.w - (340.0 * k) as i32, a.y + (60.0 * k) as i32))
+    })?;
+    // The zoom is the screen's, and which screen depends on the zoom only by a hair.
+    let near = place::screen_at(&screens, pos.0, pos.1)?;
+    let mid = place::middle(pos, !small(was), monitors[near].scale_factor());
+    let m = &monitors[place::screen_at(&screens, mid.0, mid.1)?];
+    let (work, k) = (work_of(m), m.scale_factor());
+    let (from, home) = match (small(was), small(mode)) {
+        (true, false) => (place::grow(pos, k), Some(pos)),
+        (false, true) => (home.unwrap_or_else(|| place::shrink(pos, k)), None),
+        _ => (pos, home),
+    };
+    // Setup draws the big tub and the panel at any size.
+    if small(mode) && !setup {
+        let o = place::small(work, k, from);
+        let (wd, ht) = size_of(mode);
+        let view = View { ox: PAD, ..View::default() };
+        return Some(Plan { pos: o, home, win: (o.0 - pad_px(k), o.1), size: (wd + 2.0 * PAD, ht), view });
+    }
+    let b = place::big(work, k, from, setup || mode == SizeMode::Full);
+    let view = View { ox: f64::from(b.origin.0 - b.win.x) / k, oy: f64::from(b.origin.1 - b.win.y) / k, px: b.panel.0, py: b.panel.1, ph: b.panel.2 };
+    Some(Plan { pos: b.origin, home, win: (b.win.x, b.win.y), size: (f64::from(b.win.w) / k, f64::from(b.win.h) / k), view })
+}
+
+/// Change the size, keeping all of it on the screen. No lock is held while the window moves.
+fn arrange(app: &AppHandle, mode: SizeMode) {
+    let Some(p) = plan(app, mode) else { return };
+    if let Ok(mut d) = app.state::<Desk>().0.lock() {
+        *d = DeskState { view: p.view, win: p.win, home: p.home, ready_ms: now_ms() + 400 };
+    }
+    if let Ok(mut s) = app.state::<AppState>().0.lock() {
+        s.cfg.pos = Some(p.pos);
+        s.cfg.size = mode;
+        s.save_all();
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_position(PhysicalPosition::new(p.win.0, p.win.1));
+        let _ = w.set_size(LogicalSize::new(p.size.0, p.size.1));
+    }
+}
+
+/// The window is somewhere we didn't put it: remember that spot. True if so.
+fn note_move(app: &AppHandle, at: (i32, i32), scale: f64) -> bool {
+    let (ox, oy) = {
+        let desk = app.state::<Desk>();
+        let Ok(mut d) = desk.0.lock() else { return false };
+        if d.win == at {
+            return false;
+        }
+        d.win = at;
+        d.home = None;
+        (d.view.ox, d.view.oy)
+    };
+    if let Ok(mut s) = app.state::<AppState>().0.lock() {
+        s.cfg.pos = Some((at.0 + (ox * scale).round() as i32, at.1 + (oy * scale).round() as i32));
+    }
+    true
+}
+
+/// After a drag: if part of it hangs off the screen or behind the taskbar, slide it in.
+fn settle(app: &AppHandle) {
+    let Ok((mode, pos)) = app.state::<AppState>().0.lock().map(|s| (s.cfg.size, s.cfg.pos)) else { return };
+    let Some(p) = plan(app, mode) else { return };
+    let Ok((view, win)) = app.state::<Desk>().0.lock().map(|d| (d.view, d.win)) else { return };
+    if Some(p.pos) == pos && p.view == view && p.win == win {
+        return;
+    }
+    if p.view != view {
+        blank(app);
+    }
+    arrange(app, mode);
+    let _ = app.emit("pf-changed", ());
+}
+
+/// The page draws from another corner of the window next. Clear it first, or the
+/// tub shows in the wrong place for a frame. Never call it from the main thread.
+fn blank(app: &AppHandle) {
+    let _ = app.emit("pf-blank", ());
+    std::thread::sleep(Duration::from_millis(50));
 }
 
 fn show(app: &AppHandle, focus: bool) {
@@ -1250,14 +1392,12 @@ fn set_capture(app: &AppHandle, hide: bool) {
 }
 
 fn set_window_size(app: &AppHandle, size: SizeMode) {
-    if let Some(w) = app.get_webview_window("main") {
-        apply_size(&w, size);
-    }
-    if let Ok(mut s) = app.state::<AppState>().0.lock() {
-        s.cfg.size = size;
-        s.save_all();
-    }
-    let _ = app.emit("pf-changed", ());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        blank(&app);
+        arrange(&app, size);
+        let _ = app.emit("pf-changed", ());
+    });
 }
 
 fn quit(app: &AppHandle) {
@@ -1311,8 +1451,8 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
         }
         "shrink" => set_window_size(app, SizeMode::Icon),
+        // The page opens it, and asks for the size.
         "panel" => {
-            set_window_size(app, SizeMode::Full);
             let _ = app.emit("pf-open", "now");
         }
         "quit" => {
@@ -1365,29 +1505,6 @@ fn on_shortcut(app: &AppHandle, sc: &Shortcut) {
     } else if sc.matches(Modifiers::CONTROL | Modifiers::ALT, Code::KeyL) {
         show(app, true);
         let _ = app.emit("pf-open", "retro");
-    }
-}
-
-/// Put the window back where it was, if that spot is still on a screen.
-/// The saved spot is the bucket's, not the window's, the same as before 0.8.0.
-fn place_window(w: &WebviewWindow, pos: Option<(i32, i32)>) {
-    let monitors = w.available_monitors().unwrap_or_default();
-    if let Some((x, y)) = pos {
-        let on_screen = monitors.iter().find(|m| {
-            let p = m.position();
-            let sz = m.size();
-            x >= p.x - 40 && y >= p.y - 10 && x < p.x + sz.width as i32 - 40 && y < p.y + sz.height as i32 - 40
-        });
-        if let Some(m) = on_screen {
-            let _ = w.set_position(PhysicalPosition::new(x - pad_px(m.scale_factor()), y));
-            return;
-        }
-    }
-    if let Ok(Some(m)) = w.primary_monitor() {
-        let scale = m.scale_factor();
-        let x = m.position().x + m.size().width as i32 - (340.0 * scale) as i32;
-        let y = m.position().y + (60.0 * scale) as i32;
-        let _ = w.set_position(PhysicalPosition::new(x - pad_px(scale), y));
     }
 }
 
@@ -1456,8 +1573,7 @@ fn popup_spot(app: &AppHandle) -> Option<(i32, i32)> {
     let m = cur
         .and_then(|c| monitors.iter().find(|m| rect(m).contains(c.x as i32, c.y as i32)).cloned())
         .or_else(|| main.primary_monitor().ok().flatten())?;
-    let a = m.work_area();
-    let work = Rect { x: a.position.x, y: a.position.y, w: a.size.width as i32, h: a.size.height as i32 };
+    let work = work_of(&m);
     let bucket = if main.is_visible().unwrap_or(false) { seen(&main) } else { None };
     let k = m.scale_factor();
     Some(spot(work, ((POPUP_SIZE.0 * k) as i32, (POPUP_SIZE.1 * k) as i32), (12.0 * k) as i32, bucket))
@@ -1667,12 +1783,12 @@ pub fn run() {
             inner.refresh_totals();
             inner.save_all();
             let size = inner.cfg.size;
-            let pos = inner.cfg.pos;
             // Nothing private on the setup screen, and people need to be able to show it to someone.
             let protect = inner.cfg.hide_from_capture && inner.cfg.log_folder.is_some();
             let voice = inner.cfg.voice;
             app.manage(AppState(Mutex::new(inner)));
             app.manage(HitRegions(Mutex::new(Vec::new())));
+            app.manage(Desk(Mutex::new(DeskState { view: View::default(), win: (0, 0), home: None, ready_ms: 0 })));
 
             let errs = setup_shortcuts(&handle, voice);
             app.state::<AppState>().0.lock().expect("state").shortcut_errors = errs;
@@ -1695,24 +1811,16 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 // Hidden from screen sharing and recording by default (decision D4).
                 let _ = w.set_content_protected(protect);
-                apply_size(&w, size);
-                place_window(&w, pos);
+                arrange(&handle, size);
                 let _ = w.show();
                 let h2 = handle.clone();
-                w.on_window_event(move |ev| match ev {
-                    WindowEvent::CloseRequested { api, .. } => {
+                w.on_window_event(move |ev| {
+                    if let WindowEvent::CloseRequested { api, .. } = ev {
                         api.prevent_close();
                         if let Some(w) = h2.get_webview_window("main") {
                             let _ = w.hide();
                         }
                     }
-                    WindowEvent::Moved(p) => {
-                        let scale = h2.get_webview_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
-                        if let Ok(mut s) = h2.state::<AppState>().0.lock() {
-                            s.cfg.pos = Some((p.x + pad_px(scale), p.y));
-                        }
-                    }
-                    _ => {}
                 });
             }
             refresh_tray(&handle);

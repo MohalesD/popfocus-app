@@ -6,6 +6,7 @@ pub mod care;
 pub mod files;
 pub mod logger;
 pub mod mcp;
+pub mod place;
 pub mod popup;
 pub mod recent;
 pub mod record;
