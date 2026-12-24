@@ -26,6 +26,8 @@ const app = document.getElementById("app")!;
 // Layout (CSS pixels). The bucket keeps the same spot in medium and large.
 const BX = 47, BY = 122;
 const PANEL = { x: 278, y: 8, w: 300, h: 484 };
+/** Room for the walkthrough card under an open panel. */
+const TOUR_CARD = 184;
 const SMALL = { x: 8, y: 12, w: 96, h: 112 };
 
 let snap: Snapshot | null = null;
@@ -54,7 +56,7 @@ let pouring = false; // the tipping animation is running
 let copied = "";
 let toTop = false; // the next render starts at the top of the panel
 /** The walkthrough. While it runs, every command goes to a practice bucket. */
-let tour: { step: number; small: boolean; mock: Mock } | null = null;
+let tour: { step: number; small: boolean; open: boolean; mock: Mock } | null = null;
 
 /** The demo: their own settings, played on a practice bucket. */
 let demo: { steps: DemoStep[]; i: number; from: number; heldAt: number | null; mock: Mock; popup?: ReturnType<typeof setTimeout> } | null = null;
@@ -152,7 +154,7 @@ function key(s: Snapshot) {
     s.quick.map((q) => q.client_id + q.type_id + q.mode), s.clients.map((c) => c.name + c.excluded).join(), s.types.map((c) => c.name + c.excluded).join(),
     s.archived.length, s.hide_from_capture, s.drift_min, s.autostart, s.user, s.log_folder, Math.floor(s.today_live_min / 6),
     kernelCount(BUCKET.w, BUCKET.h, dayFill(s)), Math.floor(Math.max(0, dayFill(s) - 1) * 20),
-    JSON.stringify(draft), JSON.stringify(retroDraft), editMode, closing, offer?.client_id, hearing, pourAsk, pour && [pour.from, pour.gaps.length], tour?.step, demo && [demo.i, demo.heldAt], Date.now() < savedUntil, s.tub_color, copied, s.suggest, s.voice, s.pour, s.call, s.learned, care?.r, session?.kind, s.care, s.popup, s.chime, s.small_button, s.on_return, s.close,
+    JSON.stringify(draft), JSON.stringify(retroDraft), editMode, closing, offer?.client_id, hearing, pourAsk, pour && [pour.from, pour.gaps.length], tour?.step, tour?.open, demo && [demo.i, demo.heldAt], Date.now() < savedUntil, s.tub_color, copied, s.suggest, s.voice, s.pour, s.call, s.learned, care?.r, session?.kind, s.care, s.popup, s.chime, s.small_button, s.on_return, s.close,
   ]);
 }
 
@@ -169,7 +171,7 @@ function render(force = false) {
     const caret = focused instanceof HTMLInputElement ? focused.selectionStart : null;
     hideTip();
     const scroll = app.querySelector(".scroll")?.scrollTop ?? 0;
-    app.innerHTML = snap.size === "icon" && snap.configured ? smallView(snap) : `<div class="stand${pouring ? " tip-over" : ""}">${demo?.steps[demo.i]?.small ? `<div class="abs" style="left:${BX + (BUCKET.w - SMALL.w) / 2 - SMALL.x}px;top:${BY + 50}px">${smallView(snap)}</div>` : bucketView(snap)}</div>` + (tour ? tourCard() : demo ? demoCard() : snap.size === "full" || !snap.configured ? panelView(snap) : "") + (pouring && !simple(snap) ? `<div class="abs" style="left:${BX + 160}px;top:${BY - 80}px;pointer-events:none">${arcSvg()}</div>` : "");
+    app.innerHTML = snap.size === "icon" && snap.configured ? smallView(snap) : `<div class="stand${pouring ? " tip-over" : ""}">${demo?.steps[demo.i]?.small ? `<div class="abs" style="left:${BX + (BUCKET.w - SMALL.w) / 2 - SMALL.x}px;top:${BY + 50}px">${smallView(snap)}</div>` : bucketView(snap)}</div>` + (tour ? (tour.open ? panelView(snap, PANEL.h - TOUR_CARD - 8) : "") + tourCard() : demo ? demoCard() : snap.size === "full" || !snap.configured ? panelView(snap) : "") + (pouring && !simple(snap) ? `<div class="abs" style="left:${BX + 160}px;top:${BY - 80}px;pointer-events:none">${arcSvg()}</div>` : "");
     const sc = app.querySelector(".scroll");
     if (sc) sc.scrollTop = toTop ? 0 : scroll;
     toTop = false;
@@ -304,7 +306,7 @@ function bucketView(s: Snapshot) {
   const o = s.open;
   // Smaller label, higher up, so the popcorn rising below and beside it stays visible.
   const lw = 124, lh = 84, lx = BX + (BUCKET.w - 124) / 2, ly = BY + 28;
-  const panelOpen = s.size === "full";
+  const panelOpen = tour ? tour.open : s.size === "full";
   // A question turns the label gold, the same as on the small bucket.
   const asks = s.configured && !alarm.on && !closing && !session && !hearing && (care || prompt || offer || pourAsk) ? " ask" : "";
   return `
@@ -335,7 +337,7 @@ function bucketView(s: Snapshot) {
 
 // ---------- side panel ----------
 
-function panelView(s: Snapshot) {
+function panelView(s: Snapshot, h = PANEL.h) {
   const t = (id: Tab, label: string) => `<button class="tab" role="tab" data-act="tab" data-tab="${id}" aria-selected="${tab === id}">${label}</button>`;
   if (!s.configured) {
     return `<div class="abs panel" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${PANEL.h}px">
@@ -344,7 +346,7 @@ function panelView(s: Snapshot) {
   }
   const body = tab === "switch" ? switchTab(s) : tab === "past" ? pastTab(s) : tab === "breaks" ? breaksTab(s) : tab === "settings" ? settingsTab(s) : nowTab(s);
   const err = error ?? s.last_error, sets = tab === "settings" || tab === "breaks";
-  return `<div class="abs panel" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${PANEL.h}px">
+  return `<div class="abs panel" data-hit style="left:${PANEL.x}px;top:${PANEL.y}px;width:${PANEL.w}px;height:${h}px">
     <div class="tabs" role="tablist">${t("now", "Now")}${t("switch", "Switch")}${t("past", "Past")}${t("breaks", "Breaks")}${t("settings", "Settings")}
       <button class="tab x" data-act="panel" data-tip="Close panel" aria-label="Close panel">&times;</button></div>
     <div class="scroll">${body}</div>
@@ -541,16 +543,23 @@ function settingsTab(s: Snapshot) {
     <div class="about"><div><b>PopFocus ${esc(s.version)}</b><span class="muted">Created by Mohales Deis. No network, no telemetry.</span><button class="mini" data-act="tour">Show me around</button></div><button class="btn berry" data-act="quit" data-tip="${s.open ? `Logs ${esc(s.open.client)} first, then closes.` : "Closes PopFocus completely."}">Quit</button></div>`;
 }
 
+/** What the picked folder already holds, so setup can say it will come back. */
+let found = { folder: "", entries: 0 };
 function firstRun() {
   const s = snap!;
   if (!firstDraft.folder && s.suggested_folder) firstDraft.folder = s.suggested_folder;
+  if (firstDraft.folder !== found.folder) {
+    const mine = (found = { folder: firstDraft.folder, entries: 0 });
+    void call<number>("folder_entries", { folder: mine.folder }).then((n) => { mine.entries = n; render(true); }).catch(() => {});
+  }
+  const back = found.entries;
   return `<p class="note">Everything stays in your own folder. PopFocus makes no network calls.</p>
     <h4><label for="f-name">Your name</label></h4><input id="f-name" type="text" maxlength="40" value="${esc(firstDraft.name)}" placeholder="Shown in the user column of the CSV">
-    <h4>Log folder</h4><p class="note">Used PopFocus before? Pick the same folder and your clients, tickets and settings come back.</p><p class="note" style="margin:0 0 6px;word-break:break-all">${esc(firstDraft.folder || "Not picked yet")}</p>
+    <h4>Log folder</h4><p class="note">${back ? `<b>Found your hours: ${back} ${back === 1 ? "entry" : "entries"}.</b> Your clients and tickets come back when you press Start.` : "Used PopFocus before? Pick the same folder and your clients, tickets and settings come back."}</p><p class="note" style="margin:0 0 6px;word-break:break-all">${esc(firstDraft.folder || "Not picked yet")}</p>
     <button class="btn" data-act="first-folder">Choose folder</button>
     <h4>Preset (optional)</h4>
     <label class="btn" style="cursor:pointer;display:inline-block">${firstDraft.presetName ? esc(firstDraft.presetName) : "Import a preset file"}<input type="file" id="f-preset" accept=".json" hidden></label>
-    <p class="muted">No preset? You start with Work and Personal, and add clients as you go with + New.</p>
+    <p class="muted">${back ? "You don't need one: your clients come from your hours." : "No preset? You start with Work and Personal, and add clients as you go with + New."}</p>
     ${error ? `<p class="err">${esc(error)}</p>` : ""}
     <button class="go" data-act="first-save">Start using PopFocus</button>`;
 }
@@ -561,6 +570,7 @@ const setSize = (size: Size) => run("set_size", { size });
 
 function openPanel(t: Tab) {
   tab = t;
+  if (tour) tour.open = true;
   if (snap?.size !== "full") void setSize("full");
   else render(true);
 }
@@ -676,7 +686,11 @@ close: () => {
     ticketsOpen = false;
     return setSize("icon");
   },
-  panel: () => (snap?.size === "full" ? setSize("compact") : openPanel(tab)),
+  panel: () => {
+    if (!tour) return snap?.size === "full" ? setSize("compact") : openPanel(tab);
+    tour.open = !tour.open; // the window is already wide; the card makes room
+    render(true);
+  },
   tab: (el) => {
     tab = el.dataset.tab as Tab;
     editMode = false;
@@ -849,7 +863,7 @@ async function startTour() {
   prompt = offer = care = session = null;
   closing = ticketsOpen = false;
   pour = null;
-  tour = { step: 0, small: false, mock };
+  tour = { step: 0, small: false, open: false, mock };
   await setSize("full");
 }
 
@@ -857,7 +871,7 @@ async function goTour(by: number) {
   if (!tour) return;
   if (tour.step + by >= STEPS.length + 1) return endTour();
   tour.step = Math.max(0, tour.step + by);
-  tour.small = false;
+  tour.small = tour.open = false;
   render(true);
 }
 
@@ -890,10 +904,10 @@ function tourCard() {
   const last = !st;
   const need = !!st?.done;
   return `<div class="ring" aria-hidden="true"></div><svg class="lead" width="586" height="500" aria-hidden="true"><path/></svg>
-    <div class="abs coach" data-hit role="dialog" aria-label="Walkthrough" style="left:${PANEL.x + 6}px;top:112px;width:${PANEL.w - 12}px">
+    <div class="abs coach" data-hit role="dialog" aria-label="Walkthrough" style="left:${PANEL.x + (tour!.open ? 0 : 6)}px;top:${tour!.open ? PANEL.y + PANEL.h - TOUR_CARD : 112}px;width:${PANEL.w - (tour!.open ? 0 : 12)}px${tour!.open ? `;height:${TOUR_CARD}px` : ""}">
       <p class="count2">Practice, ${Math.min(tour!.step + 1, STEPS.length)} of ${STEPS.length}</p>
       <h3>${last ? "That's all of it" : st.title}</h3>
-      <p>${last ? (tour!.mock.items.some((i) => i.id === "acme") ? "Next, put your own clients on the tickets." : "Your real tub is right where you left it.") : st.text}</p>
+      <p>${last ? (tour!.mock.items.some((i) => i.id === "acme") ? "Next, put your own clients on the tickets." : "Your real tub is right where you left it.") : (tour!.open && st.opened) || st.text}</p>
       <div class="dots">${STEPS.map((_, i) => `<i class="${i < tour!.step ? "did" : i === tour!.step ? "now" : ""}"></i>`).join("")}</div>
       <div class="row">${last ? "" : `<button class="mini" data-act="tour-end">End</button>`}<span class="grow"></span>${tour!.step && !last ? `<button class="btn ghost" data-act="tour-back">Back</button>` : ""}
         <button class="btn${need ? " ghost" : ""}" data-act="${last ? "tour-end" : "tour-next"}">${last ? (tour!.mock.items.some((i) => i.id === "acme") ? "Set up my tickets" : "Done") : need ? "Skip" : "Next"}</button></div></div>`;

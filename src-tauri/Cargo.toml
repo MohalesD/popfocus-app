@@ -1,6 +1,6 @@
 [package]
 name = "popfocus"
-version = "0.7.1"
+version = "0.7.2"
 description = "PopFocus: always-on-top focus timer and hours logger"
 authors = ["Mohales Deis"]
 edition = "2021"

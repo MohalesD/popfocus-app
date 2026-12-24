@@ -245,16 +245,37 @@ pub fn recover(cfg: &mut Config, tax: &mut Taxonomy, use_copy: bool) {
     }
 }
 
+pub fn entries_in(folder: &std::path::Path) -> usize {
+    week::read_rows(&csv_in(folder), &Taxonomy::starter()).map_or(0, |r| r.len())
+}
+
+/// Moving to a folder that already holds someone's settings copy: set it aside
+/// under the first free name, so ours can't replace it.
+pub fn keep_other_settings(folder: &std::path::Path) {
+    let from = folder.join(SETTINGS_COPY);
+    if !from.is_file() {
+        return;
+    }
+    let free = (1..).map(|n| folder.join(format!("popfocus-settings.old{n}.json"))).find(|p| !p.exists());
+    if let Some(to) = free {
+        let _ = std::fs::rename(from, to);
+    }
+}
+
 /// A folder in Google Drive for desktop, if this PC has it. One that already
-/// holds hours comes first (the name was "Poprouser Time Log" before 0.7.0).
+/// holds hours comes first, whatever it was called before 0.7.0.
 pub fn suggested_folder() -> Option<PathBuf> {
     let drive = PathBuf::from(r"G:\My Drive");
-    if !drive.is_dir() {
-        return None;
-    }
-    let new = drive.join("PopFocus Time Log");
-    let old = drive.join("Poprouser Time Log");
-    Some(if !csv_in(&new).is_file() && csv_in(&old).is_file() { old } else { new })
+    drive.is_dir().then(|| folder_with_hours(&drive).unwrap_or_else(|| drive.join("PopFocus Time Log")))
+}
+
+/// The "... Time Log" folder in `drive` whose hours changed last.
+fn folder_with_hours(drive: &std::path::Path) -> Option<PathBuf> {
+    let dirs = std::fs::read_dir(drive).ok()?.flatten();
+    dirs.filter(|d| d.file_name().to_string_lossy().ends_with(" Time Log"))
+        .filter_map(|d| Some((std::fs::metadata(csv_in(&d.path())).ok()?.modified().ok()?, d.path())))
+        .max()
+        .map(|(_, p)| p)
 }
 
 #[cfg(test)]
@@ -269,6 +290,7 @@ mod tests {
         std::fs::write(csv_in(&dir), format!("date,start_iso,end_iso,elapsed_min,client,client_id,work_type,type_id,mode\n{day}")).unwrap();
         let fresh = || (Config { user: "Me".into(), log_folder: Some(dir.clone()), ..Config::default() }, Taxonomy::starter());
 
+        assert_eq!(entries_in(&dir), 1);
         // From the hours alone.
         let (mut c, mut t) = fresh();
         recover(&mut c, &mut t, true);
@@ -285,6 +307,21 @@ mod tests {
         recover(&mut c, &mut t, true);
         assert_eq!((c.week_plan_h, c.theme, c.user.as_str()), (33, Theme::Dark, "Me"));
         assert!(t.is_active(&heron, Kind::Client) && !t.is_active("marlow", Kind::Client));
+        keep_other_settings(&dir);
+        assert!(dir.join("popfocus-settings.old1.json").is_file() && !dir.join(SETTINGS_COPY).exists());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn suggests_the_folder_that_holds_hours() {
+        let drive = std::env::temp_dir().join(format!("pf-drive-{}", std::process::id()));
+        for d in ["Old Time Log", "PopFocus Time Log", "Photos"] {
+            std::fs::create_dir_all(drive.join(d)).unwrap();
+        }
+        assert_eq!(folder_with_hours(&drive), None);
+        std::fs::write(csv_in(&drive.join("Photos")), "x").unwrap();
+        std::fs::write(csv_in(&drive.join("Old Time Log")), "x").unwrap();
+        assert_eq!(folder_with_hours(&drive), Some(drive.join("Old Time Log")));
+        std::fs::remove_dir_all(&drive).unwrap();
     }
 }

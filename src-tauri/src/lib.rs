@@ -356,7 +356,8 @@ fn snapshot_of(app: &AppHandle, s: &Inner) -> Snapshot {
         configured: s.cfg.log_folder.is_some() && !s.cfg.user.is_empty(),
         user: s.cfg.user.clone(),
         log_folder: s.cfg.log_folder.as_ref().map(|p| p.display().to_string()),
-        suggested_folder: store::suggested_folder().map(|p| p.display().to_string()),
+        // Only setup asks; it reads the Drive folder, so not on every refresh.
+        suggested_folder: if s.cfg.log_folder.is_none() { store::suggested_folder().map(|p| p.display().to_string()) } else { None },
         size: s.cfg.size,
         theme: s.cfg.theme,
         look: s.cfg.look,
@@ -449,10 +450,20 @@ fn first_run(app: AppHandle, state: State<AppState>, user: String, folder: Strin
     })
 }
 
+/// How many entries a folder's log already holds, for the setup screen.
+#[tauri::command]
+fn folder_entries(folder: String) -> usize {
+    store::entries_in(std::path::Path::new(folder.trim()))
+}
+
 #[tauri::command]
 fn set_folder(app: AppHandle, state: State<AppState>, folder: String) -> CmdResult {
     let folder = prepare_folder(&folder)?;
     with(&app, &state, |s| {
+        if s.cfg.log_folder.as_ref() != Some(&folder) {
+            store::keep_other_settings(&folder);
+            s.copied.clear();
+        }
         s.cfg.log_folder = Some(folder);
         if let Some(log) = s.logger() {
             if let Err(e) = log.flush_pending() {
@@ -1665,6 +1676,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             snapshot,
             first_run,
+            folder_entries,
             set_folder,
             start,
             quick,
