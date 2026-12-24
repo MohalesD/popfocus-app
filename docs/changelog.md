@@ -2,6 +2,12 @@
 
 Newest first. The top entry shows in the app under Settings, About. A test fails if its number and the app's version differ.
 
+## 0.7.2 (2026-12-24)
+
+- In the walkthrough, the dots now open the panel. Before, it only flickered.
+- Setup tells you when the folder already holds your hours, and that your clients will come back.
+- Changing your log folder no longer replaces a settings copy that was already there.
+
 ## 0.7.1 (2026-12-24)
 
 - **Your setup can't vanish any more.** If the settings file is damaged or locked when PopFocus opens, it uses its last good copy. Before, it started over and saved blank settings on top.

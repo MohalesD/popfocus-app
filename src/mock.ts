@@ -256,6 +256,8 @@ export class Mock {
       case "set_size":
         this.size = a.size;
         break;
+      case "folder_entries":
+        return 0 as unknown as Snapshot;
       case "first_run":
         this.configured = true;
         this.user = a.user;

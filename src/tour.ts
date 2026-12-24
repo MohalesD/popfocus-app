@@ -7,6 +7,8 @@ import type { Snapshot } from "./api";
 export interface Step {
   title: string;
   text: string;
+  /** Said instead once the panel is open. */
+  opened?: string;
   /** What the ring goes around. */
   at: string;
   /** Finished when this is true. Without it, the step waits for Next. */
@@ -21,7 +23,7 @@ export const STEPS: Step[] = [
   { title: "Now switch", text: "Tap ticket 2. The first block closes and the next one opens at the same second. You never press stop.", at: '[data-act="quick"][data-i="1"]', done: (s) => on(s, 1) },
   { title: "Step away", text: "Press pause. Or just walk off: after 5 quiet minutes it pauses itself, back to when you stopped.", at: '[data-act="pause"]', done: (s) => !!s.open?.paused },
   { title: "Make it small", text: "Shrink it, then click the little bucket to come back. It stays whatever size you leave it.", at: '[data-act="shrink"]', done: (s, small) => small && s.size !== "icon" },
-  { title: "The rest is behind the dots", text: "Totals, time you forgot, break reminders and settings.", at: '[data-act="panel"]' },
+  { title: "The rest is behind the dots", text: "Totals, time you forgot, break reminders and settings. Click them to look around.", opened: "Try the tabs above. Nothing you change here is kept. Press Next when you're done.", at: '[data-act="panel"]' },
   { title: "Leaving", text: "The red x asks. Hide keeps it running in the tray. Quit logs what's running and closes it.", at: ".hide-x" },
 ];
 
