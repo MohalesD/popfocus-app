@@ -3,6 +3,7 @@
 //! and the Windows idle and lock checks, and calls into this crate.
 
 pub mod care;
+pub mod files;
 pub mod logger;
 pub mod mcp;
 pub mod popup;

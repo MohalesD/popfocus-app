@@ -6,7 +6,7 @@ use std::path::Path;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Weekday};
 use serde::Serialize;
 
-use crate::taxonomy::Taxonomy;
+use crate::taxonomy::{Item, Kind, Taxonomy};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Row {
@@ -67,6 +67,46 @@ pub fn read_rows(csv_path: &Path, tax: &Taxonomy) -> Result<Vec<Row>, String> {
         });
     }
     Ok(out)
+}
+
+/// Clients and work types the log mentions and the list has lost, added back
+/// under their old ids so past hours still belong to them. Returns how many.
+pub fn rebuild(tax: &mut Taxonomy, rows: &[Row]) -> usize {
+    let before = tax.items.len();
+    // Newest first, so a renamed client comes back under its latest name.
+    for r in rows.iter().rev() {
+        for (kind, id, name) in [(Kind::Client, &r.client_id, &r.client), (Kind::Type, &r.type_id, &r.work_type)] {
+            let taken = tax.items.iter().any(|i| &i.id == id || (i.kind == kind && i.name.eq_ignore_ascii_case(name)));
+            if id.is_empty() || name.trim().is_empty() || taken {
+                continue;
+            }
+            tax.items.push(Item {
+                id: id.clone(),
+                kind,
+                name: name.clone(),
+                archived: false,
+                excluded: false,
+                lane: None,
+                aliases: vec![],
+                last_used: r.end.timestamp_millis(),
+            });
+        }
+    }
+    tax.items.len() - before
+}
+
+/// The client, type and mode sets used most in the log's last 60 days, for quick tickets.
+pub fn usual_pairs(rows: &[Row], n: usize) -> Vec<(String, String, String)> {
+    let Some(last) = rows.iter().map(|r| r.date).max() else { return vec![] };
+    let mut m: BTreeMap<(String, String), (f64, String)> = BTreeMap::new();
+    for r in rows.iter().filter(|r| (last - r.date).num_days() <= 60 && !r.client_id.is_empty() && !r.type_id.is_empty()) {
+        let e = m.entry((r.client_id.clone(), r.type_id.clone())).or_default();
+        e.0 += r.minutes;
+        e.1 = r.mode.clone();
+    }
+    let mut v: Vec<_> = m.into_iter().collect();
+    v.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0));
+    v.into_iter().take(n).map(|((c, t), (_, mode))| (c, t, mode)).collect()
 }
 
 /// Minutes per key, largest first. Rows marked "don't count" are left out.

@@ -1,13 +1,12 @@
 //! Settings and state files under the user's app data folder
-//! (`%APPDATA%\com.poprouser.popfocus` on Windows). Each save is a temp file
-//! plus a rename, so a crash never leaves half a file.
+//! (`%APPDATA%\com.poprouser.popfocus` on Windows). How they're
+//! saved without ever losing one is in popfocus_core::files.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use popfocus_core::care::CarePlan;
-use popfocus_core::{Mode, Tracker};
-use serde::de::DeserializeOwned;
+use popfocus_core::logger::csv_in;
+use popfocus_core::{week, Kind, Mode, Taxonomy, Tracker};
 use serde::{Deserialize, Serialize};
 
 pub struct Paths {
@@ -210,17 +209,40 @@ pub struct Saved {
     pub last_seen_ms: i64,
 }
 
-pub fn load_json<T: DeserializeOwned>(p: &Path) -> Option<T> {
-    fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok())
+pub use popfocus_core::files::{load as load_json, save as save_json};
+
+/// A copy of the settings and lists that lives beside the hours, so picking the
+/// same log folder brings everything back on a new or wiped PC.
+pub const SETTINGS_COPY: &str = "popfocus-settings.json";
+
+#[derive(Serialize, Deserialize)]
+pub struct SettingsCopy {
+    pub config: Config,
+    pub taxonomy: Taxonomy,
 }
 
-pub fn save_json<T: Serialize>(p: &Path, v: &T) -> std::io::Result<()> {
-    if let Some(d) = p.parent() {
-        fs::create_dir_all(d)?;
+/// Bring back what the log folder knows: the settings copy if there is one,
+/// then any client, work type or ticket that only the log remembers.
+pub fn recover(cfg: &mut Config, tax: &mut Taxonomy, use_copy: bool) {
+    let Some(folder) = cfg.log_folder.clone() else { return };
+    if use_copy {
+        if let Some(c) = load_json::<SettingsCopy>(&folder.join(SETTINGS_COPY)) {
+            *cfg = Config { user: cfg.user.clone(), log_folder: Some(folder.clone()), pos: cfg.pos, size: cfg.size, ..c.config };
+            *tax = c.taxonomy;
+        }
     }
-    let tmp = p.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(v).map_err(std::io::Error::other)?)?;
-    fs::rename(tmp, p)
+    let Ok(rows) = week::read_rows(&csv_in(&folder), tax) else { return };
+    week::rebuild(tax, &rows);
+    if cfg.quick.iter().all(Option::is_none) {
+        cfg.quick = week::usual_pairs(&rows, 6)
+            .into_iter()
+            .filter(|(c, t, _)| tax.is_active(c, Kind::Client) && tax.is_active(t, Kind::Type))
+            .map(|(client_id, type_id, m)| {
+                let mode = if m == Mode::Supervising.as_str() { Mode::Supervising } else { Mode::Attended };
+                Some(QuickSwitch { client_id, type_id, mode })
+            })
+            .collect();
+    }
 }
 
 /// A folder in Google Drive for desktop, if this PC has it.
@@ -230,4 +252,36 @@ pub fn suggested_folder() -> Option<PathBuf> {
         return Some(drive.join("PopFocus Time Log"));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picking_the_old_folder_brings_everything_back() {
+        let dir = std::env::temp_dir().join(format!("pf-recover-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let day = "2026-12-01,2026-12-01T09:00:00-05:00,2026-12-01T10:00:00-05:00,60.0,Marlow,marlow,Build,build,supervising\n";
+        std::fs::write(csv_in(&dir), format!("date,start_iso,end_iso,elapsed_min,client,client_id,work_type,type_id,mode\n{day}")).unwrap();
+        let fresh = || (Config { user: "Me".into(), log_folder: Some(dir.clone()), ..Config::default() }, Taxonomy::starter());
+
+        // From the hours alone.
+        let (mut c, mut t) = fresh();
+        recover(&mut c, &mut t, true);
+        assert!(t.is_active("marlow", Kind::Client) && t.is_active("build", Kind::Type));
+        assert_eq!(c.quick, [Some(QuickSwitch { client_id: "marlow".into(), type_id: "build".into(), mode: Mode::Supervising })]);
+
+        // With the settings copy: a look, a client never worked for, and an archived one.
+        c.week_plan_h = 33;
+        c.theme = Theme::Dark;
+        let heron = t.add(Kind::Client, "Heron", 0).unwrap();
+        t.set_archived("marlow", true).unwrap();
+        save_json(&dir.join(SETTINGS_COPY), &SettingsCopy { config: c, taxonomy: t }).unwrap();
+        let (mut c, mut t) = fresh();
+        recover(&mut c, &mut t, true);
+        assert_eq!((c.week_plan_h, c.theme, c.user.as_str()), (33, Theme::Dark, "Me"));
+        assert!(t.is_active(&heron, Kind::Client) && !t.is_active("marlow", Kind::Client));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

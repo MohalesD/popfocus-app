@@ -59,6 +59,8 @@ struct Inner {
     last_tick_ms: i64,
     last_save_ms: i64,
     pending: usize,
+    /// What the copy in the log folder says, so it's only written when that changes.
+    copied: Vec<u8>,
     /// One line about the last entry written, for the "Logged 47m MARLOW" note.
     last_logged: Option<String>,
 }
@@ -100,6 +102,21 @@ impl Inner {
             self.last_error = Some(format!("Couldn't save settings: {e}"));
         }
         self.last_save_ms = now_ms();
+        self.copy_settings();
+    }
+
+    fn copy_settings(&mut self) {
+        let Some(folder) = self.cfg.log_folder.clone().filter(|f| f.is_dir()) else { return };
+        let copy = store::SettingsCopy { config: self.cfg.clone(), taxonomy: self.tax.clone() };
+        let Ok(bytes) = serde_json::to_vec_pretty(&copy) else { return };
+        // A failure (Drive offline) tries again at the next save; it isn't worth a warning.
+        if bytes != self.copied && popfocus_core::files::write(&folder.join(store::SETTINGS_COPY), &bytes).is_ok() {
+            self.copied = bytes;
+        }
+    }
+
+    fn recover(&mut self, use_copy: bool) {
+        store::recover(&mut self.cfg, &mut self.tax, use_copy);
     }
 
     /// Write a closed block to the log (or the pending queue).
@@ -419,11 +436,15 @@ fn first_run(app: AppHandle, state: State<AppState>, user: String, folder: Strin
     with(&app, &state, |s| {
         s.cfg.user = user;
         s.cfg.log_folder = Some(folder);
+        s.recover(true);
         if let Some(p) = preset {
             import_into(s, &p)?;
         }
         s.save_all();
         s.refresh_totals();
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_content_protected(s.cfg.hide_from_capture);
+        }
         Ok(())
     })
 }
@@ -1566,6 +1587,7 @@ pub fn run() {
                 last_tick_ms: now_ms(),
                 last_save_ms: 0,
                 pending: 0,
+                copied: vec![],
                 last_logged: None,
             };
             inner.habits = store::load_json(&inner.paths.habits()).unwrap_or_default();
@@ -1580,12 +1602,17 @@ pub fn run() {
                     }
                 }
             }
+            // First run of 0.7.1 or later: setup may have been redone after the lists were lost.
+            if inner.cfg.log_folder.as_ref().is_some_and(|f| f.is_dir() && !f.join(store::SETTINGS_COPY).exists()) {
+                inner.recover(false);
+            }
             inner.pending = inner.logger().map(|l| l.pending().len()).unwrap_or(0);
             inner.refresh_totals();
             inner.save_all();
             let size = inner.cfg.size;
             let pos = inner.cfg.pos;
-            let protect = inner.cfg.hide_from_capture;
+            // Nothing private on the setup screen, and people need to be able to show it to someone.
+            let protect = inner.cfg.hide_from_capture && inner.cfg.log_folder.is_some();
             let voice = inner.cfg.voice;
             app.manage(AppState(Mutex::new(inner)));
             app.manage(HitRegions(Mutex::new(Vec::new())));

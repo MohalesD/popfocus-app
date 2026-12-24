@@ -87,5 +87,13 @@ $ws = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object {
 [System.Windows.Forms.SendKeys]::SendWait("{UP}"); Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
 Check "Quit really quits" ($app.WaitForExit(8000))
 if (-not $app.HasExited) { $app.Kill() }
+
+# What a forced restart can leave behind: the settings files full of zeros. PopFocus must not start over.
+foreach ($f in "config.json", "taxonomy.json", "state.json") { [IO.File]::WriteAllBytes((Join-Path $data $f), (New-Object byte[] 300)) }
+$again = Start-Process $Exe -PassThru
+Start-Sleep 6; Shot "5-after-damage"; Stop-Process -Id $again.Id -Force -ErrorAction SilentlyContinue
+$c = try { Get-Content (Join-Path $data "config.json") -Raw | ConvertFrom-Json } catch { $null }
+Check "settings survive a damaged file" ($c.user -eq "Smoke" -and $c.log_folder -eq $log)
+Check "a copy of the settings sits with the hours" (Test-Path (Join-Path $log "popfocus-settings.json"))
 if ($script:fail.Count) { "FAILED: " + ($script:fail -join ", "); exit 1 }
 "All checks passed."
