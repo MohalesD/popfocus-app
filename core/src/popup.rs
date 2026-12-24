@@ -1,5 +1,6 @@
 //! Where the break pop-up goes: the bottom right corner of the screen the
-//! cursor is on, above the taskbar, and never on top of the bucket.
+//! cursor is on, above the taskbar, and never on top of the bucket. Also which
+//! side of the small bucket has room for the recent tickets.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
@@ -39,6 +40,12 @@ pub fn spot(work: Rect, size: (i32, i32), gap: i32, bucket: Option<Rect>) -> (i3
     (work.x + gap, y)
 }
 
+/// Which side of the small bucket the recent tickets open on: the right, unless
+/// they would run off the screen there and the left has the room.
+pub fn tray_on_left(work: Rect, bucket: Rect, need: i32) -> bool {
+    bucket.x + bucket.w + need > work.x + work.w && bucket.x - need >= work.x
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,6 +77,18 @@ mod tests {
             assert!(!p.overlaps(&b), "{p:?} covers {b:?}");
             assert!(WORK.contains(x, y) && WORK.contains(x + SIZE.0 - 1, y + SIZE.1 - 1));
         }
+    }
+
+    #[test]
+    fn recent_tickets_open_where_there_is_room() {
+        let at = |x| Rect { x, y: 300, w: 112, h: 132 };
+        assert!(!tray_on_left(WORK, at(0), 170));
+        assert!(!tray_on_left(WORK, at(1580), 170));
+        assert!(tray_on_left(WORK, at(1700), 170));
+        assert!(tray_on_left(WORK, at(1808), 170));
+        let left = Rect { x: -1920, y: 0, w: 1920, h: 1040 };
+        assert!(tray_on_left(left, at(-112), 170));
+        assert!(!tray_on_left(left, at(-1920), 170));
     }
 
     #[test]

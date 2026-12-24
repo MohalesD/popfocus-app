@@ -293,6 +293,23 @@ dl.keys dd { margin: 0; color: var(--sub); }
 @keyframes arrive { from { transform: translateY(70px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .popup .arrive { animation: none; } }
 
+/* ---------- v0.8: answers and recent tickets on the small bucket ---------- */
+.answer { font-size: 15px; }
+.answer.no { background: var(--label); color: var(--ink); outline: 2px solid var(--tab); outline-offset: -2px; }
+.answer.no:hover { background: var(--tk-hover); }
+.answer.no:active { background: var(--tk-press); }
+[data-breathes] { transform-origin: 50% 100%; }
+/* Rim tickets turned on their side: the perforated edge is the one by the tub. */
+.tray { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.tray .ticket { flex: none; width: 100%; min-height: 40px; padding: 0 8px; text-align: left; justify-content: center; border: 2px solid var(--out); overflow-wrap: anywhere; }
+.tray.right .ticket { border-left: 4px dotted var(--out); }
+.tray.left .ticket { border-right: 4px dotted var(--out); }
+.tray .ticket .c { font-size: 16px; line-height: 18px; white-space: normal; }
+.tray .ticket .w { font-size: 13px; line-height: 15px; white-space: normal; }
+.tray .ticket:hover { background: var(--gold); color: #14314e; }
+.tray .ticket:hover .w { color: #14314e; }
+[data-look="simple"] .tray .ticket { border: 2px solid var(--out); }
+
 /* ---------- v0.6: tub colors, the demo, and "Saved" ---------- */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tubs { display: flex; gap: 6px; }

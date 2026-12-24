@@ -103,7 +103,7 @@ section { position: relative; }
 .desk iframe { position: absolute; border: 0; background: transparent; color-scheme: light; }
 #app-frame { right: 18px; top: 22px; width: 586px; height: 500px; transition: transform .3s; }
 #app-frame.compact { transform: translateX(300px); }
-#app-frame.icon { width: 112px; height: 132px; right: 48px; }
+#app-frame.icon { width: 284px; height: 132px; right: 24px; }
 #pop-frame { right: 12px; bottom: 56px; width: 348px; height: 148px; }
 .say { border-top: 5px solid var(--navy); grid-column: 1 / -1; padding: 16px 22px; min-height: 90px; background: #fff; }
 .say p { margin: 0; max-width: 90ch; }
@@ -363,7 +363,7 @@ pre { background: #eaf4fb; padding: 14px 16px; overflow-x: auto; margin: 0 0 10p
   #app-frame.compact { transform: translateX(28px); }
   #app-frame.full { transform: translateX(-274px); }
   #app-frame.full.demo { transform: translateX(16px); height: 560px; } .desk:has(#app-frame.demo) { height: 770px; }
-  #app-frame.icon { left: 60%; transform: none; }
+  #app-frame.icon { left: 12px; transform: none; }
   #pop-frame { right: 0; transform: scale(.9); transform-origin: 100% 100%; }
   .people { gap: 4px; } .person .lab b { font-size: 30px; } .person .lab span { display: none; } .person .mini { transform: scale(.6); transform-origin: 50% 100%; margin: -70px -36px 0; }
   .sheet .r { grid-template-columns: 104px 1fr 52px; } .sheet { padding: 18px 14px; }

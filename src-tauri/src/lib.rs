@@ -16,7 +16,8 @@ use std::time::Duration;
 use chrono::{Datelike, Duration as Days, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Weekday};
 use popfocus_core::care::{Care, CareInput, CarePlan, Reminder};
 use popfocus_core::logger::{LogOutcome, Logger};
-use popfocus_core::popup::{spot, Rect};
+use popfocus_core::popup::{spot, tray_on_left, Rect};
+use popfocus_core::recent;
 use popfocus_core::record::{sanitize_task, Extras, LogRecord, RetroSpec};
 use popfocus_core::suggest::{Habits, Suggester, Suggestion};
 use popfocus_core::taxonomy::{Item, Kind, Taxonomy};
@@ -186,7 +187,9 @@ impl Inner {
         let spec = StartSpec { task: sanitize_task(&spec.task), ..spec };
         self.tax.touch(&spec.client_id, now);
         self.tax.touch(&spec.type_id, now);
-        self.cfg.last = Some(QuickSwitch { client_id: spec.client_id.clone(), type_id: spec.type_id.clone(), mode: spec.mode });
+        let ticket = QuickSwitch { client_id: spec.client_id.clone(), type_id: spec.type_id.clone(), mode: spec.mode };
+        self.cfg.last = Some(ticket.clone());
+        recent::remember(&mut self.cfg.recent, ticket, QuickSwitch::same);
         self.cfg.usual_type.insert(spec.client_id.clone(), spec.type_id.clone());
         self.sure_until_ms = now + popfocus_core::min_ms(10);
         // A suggestion can start the block when the work began, up to an hour back.
@@ -298,6 +301,8 @@ pub struct Snapshot {
     exe: String,
     open: Option<OpenView>,
     last: Option<QuickView>,
+    /// Up to three to switch to, most recent first, without the one that's running.
+    recent: Vec<QuickView>,
     quick: Vec<QuickView>,
     clients: Vec<ItemView>,
     types: Vec<ItemView>,
@@ -379,6 +384,15 @@ fn snapshot_of(app: &AppHandle, s: &Inner) -> Snapshot {
         exe: std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default(),
         open,
         last: s.cfg.last.as_ref().and_then(|q| quick_view(usize::MAX, q, &s.tax)),
+        recent: recent::offer(
+            &s.cfg.recent,
+            s.cfg.quick.iter().flatten(),
+            |q| quick_view(0, q, &s.tax).is_some() && !s.tracker.open.as_ref().is_some_and(|b| b.client_id == q.client_id && b.type_id == q.type_id),
+            QuickSwitch::same,
+        )
+        .into_iter()
+        .filter_map(|q| quick_view(usize::MAX, q, &s.tax))
+        .collect(),
         quick: s.cfg.quick.iter().enumerate().filter_map(|(i, q)| q.as_ref().and_then(|q| quick_view(i, q, &s.tax))).collect(),
         clients: s.tax.list(Kind::Client).into_iter().map(Into::into).collect(),
         types: s.tax.list(Kind::Type).into_iter().map(Into::into).collect(),
@@ -990,6 +1004,7 @@ pub struct HitRegions(Mutex<Vec<[f64; 4]>>);
 fn spawn_click_through(app: AppHandle) {
     std::thread::spawn(move || {
         let mut ignoring = false;
+        let mut hovering = false;
         loop {
             std::thread::sleep(Duration::from_millis(40));
             let Some(w) = app.get_webview_window("main") else { continue };
@@ -1007,6 +1022,12 @@ fn spawn_click_through(app: AppHandle) {
             if over == ignoring {
                 ignoring = !over;
                 let _ = w.set_ignore_cursor_events(ignoring);
+            }
+            // Once clicks pass through, the page stops hearing the mouse, so it is told from here.
+            if over != hovering {
+                hovering = over;
+                let left = over && opens_left(&w);
+                let _ = app.emit("pf-hover", serde_json::json!({ "over": over, "left": left }));
             }
         }
     });
@@ -1033,9 +1054,36 @@ fn size_of(mode: SizeMode) -> (f64, f64) {
     }
 }
 
+/// See-through room beside the bucket, where the recent tickets open. It is
+/// always there on the left, at every size, so nothing ever has to move the
+/// window to show them. The small size has the same on the right, which also
+/// keeps the bucket in the middle when it sits between two screens. Clicks pass
+/// through it. `PAD` in src/main.ts is the same number, and a test checks.
+const PAD: f64 = 170.0;
+
+fn pad_px(scale: f64) -> i32 {
+    (PAD * scale).round() as i32
+}
+
+/// Where the bucket itself is on the screen, without the room beside it.
+fn seen(w: &WebviewWindow) -> Option<Rect> {
+    let (p, scale) = (w.outer_position().ok()?, w.scale_factor().ok()?);
+    let size = w.app_handle().state::<AppState>().0.lock().ok()?.cfg.size;
+    let (wd, ht) = size_of(size);
+    Some(Rect { x: p.x + pad_px(scale), y: p.y, w: (wd * scale) as i32, h: (ht * scale) as i32 })
+}
+
+fn opens_left(w: &WebviewWindow) -> bool {
+    let (Some(b), Ok(Some(m)), Ok(scale)) = (seen(w), w.current_monitor(), w.scale_factor()) else { return false };
+    let a = m.work_area();
+    let work = Rect { x: a.position.x, y: a.position.y, w: a.size.width as i32, h: a.size.height as i32 };
+    tray_on_left(work, b, pad_px(scale))
+}
+
 fn apply_size(w: &WebviewWindow, mode: SizeMode) {
     let (wd, ht) = size_of(mode);
-    let _ = w.set_size(LogicalSize::new(wd, ht));
+    let room = if mode == SizeMode::Icon { 2.0 * PAD } else { PAD };
+    let _ = w.set_size(LogicalSize::new(wd + room, ht));
 }
 
 fn show(app: &AppHandle, focus: bool) {
@@ -1321,16 +1369,17 @@ fn on_shortcut(app: &AppHandle, sc: &Shortcut) {
 }
 
 /// Put the window back where it was, if that spot is still on a screen.
+/// The saved spot is the bucket's, not the window's, the same as before 0.8.0.
 fn place_window(w: &WebviewWindow, pos: Option<(i32, i32)>) {
     let monitors = w.available_monitors().unwrap_or_default();
     if let Some((x, y)) = pos {
-        let on_screen = monitors.iter().any(|m| {
+        let on_screen = monitors.iter().find(|m| {
             let p = m.position();
             let sz = m.size();
             x >= p.x - 40 && y >= p.y - 10 && x < p.x + sz.width as i32 - 40 && y < p.y + sz.height as i32 - 40
         });
-        if on_screen {
-            let _ = w.set_position(PhysicalPosition::new(x, y));
+        if let Some(m) = on_screen {
+            let _ = w.set_position(PhysicalPosition::new(x - pad_px(m.scale_factor()), y));
             return;
         }
     }
@@ -1338,7 +1387,7 @@ fn place_window(w: &WebviewWindow, pos: Option<(i32, i32)>) {
         let scale = m.scale_factor();
         let x = m.position().x + m.size().width as i32 - (340.0 * scale) as i32;
         let y = m.position().y + (60.0 * scale) as i32;
-        let _ = w.set_position(PhysicalPosition::new(x, y));
+        let _ = w.set_position(PhysicalPosition::new(x - pad_px(scale), y));
     }
 }
 
@@ -1409,10 +1458,7 @@ fn popup_spot(app: &AppHandle) -> Option<(i32, i32)> {
         .or_else(|| main.primary_monitor().ok().flatten())?;
     let a = m.work_area();
     let work = Rect { x: a.position.x, y: a.position.y, w: a.size.width as i32, h: a.size.height as i32 };
-    let bucket = match (main.is_visible(), main.outer_position(), main.outer_size()) {
-        (Ok(true), Ok(p), Ok(s)) => Some(Rect { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 }),
-        _ => None,
-    };
+    let bucket = if main.is_visible().unwrap_or(false) { seen(&main) } else { None };
     let k = m.scale_factor();
     Some(spot(work, ((POPUP_SIZE.0 * k) as i32, (POPUP_SIZE.1 * k) as i32), (12.0 * k) as i32, bucket))
 }
@@ -1661,8 +1707,9 @@ pub fn run() {
                         }
                     }
                     WindowEvent::Moved(p) => {
+                        let scale = h2.get_webview_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
                         if let Ok(mut s) = h2.state::<AppState>().0.lock() {
-                            s.cfg.pos = Some((p.x, p.y));
+                            s.cfg.pos = Some((p.x + pad_px(scale), p.y));
                         }
                     }
                     _ => {}

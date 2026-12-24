@@ -23,23 +23,25 @@ export interface CareDef {
   sub: string;
   small: string;
   go: string;
+  /** The same button on the small bucket, where only a short word fits. */
+  goSmall: string;
   key: keyof CarePlan;
   choices: number[];
   first: number;
 }
 
 export const CARE: CareDef[] = [
-  { id: "look_away", name: "Look away", ask: "Rest your eyes", sub: "Look far away", small: "EYES", go: "20 sec", key: "look_away_min", choices: [20, 30, 45, 60], first: 20,
+  { id: "look_away", name: "Look away", ask: "Rest your eyes", sub: "Look far away", small: "EYES", go: "20 sec", goSmall: "Start", key: "look_away_min", choices: [20, 30, 45, 60], first: 20,
     tip: "Every 20 minutes, look about 20 feet away for 20 seconds. Counts only time at the screen; stepping away resets it." },
-  { id: "stretch", name: "Stretch", ask: "Time to stretch", sub: "Neck and wrists", small: "STRETCH", go: "Done", key: "stretch_min", choices: [30, 45, 60, 90], first: 45,
+  { id: "stretch", name: "Stretch", ask: "Time to stretch", sub: "Neck and wrists", small: "STRETCH", go: "Done", goSmall: "Done", key: "stretch_min", choices: [30, 45, 60, 90], first: 45,
     tip: "Shoulders, neck and wrists. Stepping away for 5 minutes counts as one." },
-  { id: "walk", name: "Take a walk", ask: "Up for a walk?", sub: "Five minutes", small: "WALK", go: "Done", key: "walk_min", choices: [60, 90, 120, 180], first: 90,
+  { id: "walk", name: "Take a walk", ask: "Up for a walk?", sub: "Five minutes", small: "WALK", go: "Done", goSmall: "Done", key: "walk_min", choices: [60, 90, 120, 180], first: 90,
     tip: "Five minutes on your feet. If a walk and a stretch are due together, you only get the walk." },
-  { id: "water", name: "Drink water", ask: "Water break", sub: "Have a sip", small: "WATER", go: "Done", key: "water_min", choices: [45, 60, 90, 120], first: 60,
+  { id: "water", name: "Drink water", ask: "Water break", sub: "Have a sip", small: "WATER", go: "Done", goSmall: "Done", key: "water_min", choices: [45, 60, 90, 120], first: 60,
     tip: "Counts time at the screen since the last one." },
-  { id: "breathe", name: "Breathe", ask: "A minute to breathe?", sub: "", small: "BREATHE", go: "Start", key: "breathe_min", choices: [60, 90, 120, 180], first: 120,
+  { id: "breathe", name: "Breathe", ask: "A minute to breathe?", sub: "", small: "BREATHE", go: "Start", goSmall: "Start", key: "breathe_min", choices: [60, 90, 120, 180], first: 120,
     tip: "One guided minute, right on the bucket. The tub breathes with you." },
-  { id: "wrap_up", name: "Wrap up", ask: "Wrap up soon?", sub: "Close what's open", small: "WRAP UP", go: "Got it", key: "wrap_up_at", choices: [15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 20].map((h) => h * 60), first: 17 * 60,
+  { id: "wrap_up", name: "Wrap up", ask: "Wrap up soon?", sub: "Close what's open", small: "WRAP UP", go: "Got it", goSmall: "OK", key: "wrap_up_at", choices: [15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 20].map((h) => h * 60), first: 17 * 60,
     tip: "Once a day at the time you pick, so the day has an end." },
 ];
 

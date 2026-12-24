@@ -29,6 +29,10 @@ const PANEL = { x: 278, y: 8, w: 300, h: 484 };
 /** Room for the walkthrough card under an open panel. */
 const TOUR_CARD = 184;
 const SMALL = { x: 8, y: 12, w: 96, h: 112 };
+/** See-through room beside the bucket for the recent tickets. PAD in src-tauri/src/lib.rs is the same number. */
+const PAD = 170;
+/** The recent tickets: as tall as the small window lets them be. */
+const TRAY = { y: 4, w: PAD - 2, h: 124 };
 
 let snap: Snapshot | null = null;
 let tab: Tab = "now";
@@ -36,6 +40,13 @@ let ticketsOpen = false;
 let prompt: Prompt = null;
 let alarm = { on: false, frame: 0, started: 0 };
 let error: string | null = null;
+/** The recent tickets are showing, on this side of the small bucket. */
+let peek: "left" | "right" | null = null;
+let peekTimer: ReturnType<typeof setTimeout> | undefined;
+/** Just picked one, or dragging: stay shut until the pointer has left. */
+let peekQuiet = false;
+let hovered = false;
+let lastSide: "left" | "right" = "right";
 let toastUntil = 0;
 let lastLogged: string | null = null;
 let lastEsc = 0;
@@ -154,7 +165,7 @@ function key(s: Snapshot) {
     s.quick.map((q) => q.client_id + q.type_id + q.mode), s.clients.map((c) => c.name + c.excluded).join(), s.types.map((c) => c.name + c.excluded).join(),
     s.archived.length, s.hide_from_capture, s.drift_min, s.autostart, s.user, s.log_folder, Math.floor(s.today_live_min / 6),
     kernelCount(BUCKET.w, BUCKET.h, dayFill(s)), Math.floor(Math.max(0, dayFill(s) - 1) * 20),
-    JSON.stringify(draft), JSON.stringify(retroDraft), editMode, closing, offer?.client_id, hearing, pourAsk, pour && [pour.from, pour.gaps.length], tour?.step, tour?.open, demo && [demo.i, demo.heldAt], Date.now() < savedUntil, s.tub_color, copied, s.suggest, s.voice, s.pour, s.call, s.learned, care?.r, session?.kind, s.care, s.popup, s.chime, s.small_button, s.on_return, s.close,
+    JSON.stringify(draft), JSON.stringify(retroDraft), editMode, closing, offer?.client_id, hearing, pourAsk, pour && [pour.from, pour.gaps.length], tour?.step, tour?.open, demo && [demo.i, demo.heldAt], Date.now() < savedUntil, s.tub_color, copied, s.suggest, s.voice, s.pour, s.call, s.learned, care?.r, session?.kind, s.care, s.popup, s.chime, s.small_button, s.on_return, s.close, peek, s.recent.map((q) => q.client_id + q.type_id).join(),
   ]);
 }
 
@@ -163,6 +174,7 @@ function render(force = false) {
   document.documentElement.dataset.theme = snap.theme;
   document.documentElement.dataset.look = snap.look;
   paint(snap.tub_color, snap.theme);
+  if (snap.size !== "icon") peek = null;
   const k = key(snap);
   if (force || k !== structureKey) {
     structureKey = k;
@@ -171,7 +183,7 @@ function render(force = false) {
     const caret = focused instanceof HTMLInputElement ? focused.selectionStart : null;
     hideTip();
     const scroll = app.querySelector(".scroll")?.scrollTop ?? 0;
-    app.innerHTML = snap.size === "icon" && snap.configured ? smallView(snap) : `<div class="stand${pouring ? " tip-over" : ""}">${demo?.steps[demo.i]?.small ? `<div class="abs" style="left:${BX + (BUCKET.w - SMALL.w) / 2 - SMALL.x}px;top:${BY + 50}px">${smallView(snap)}</div>` : bucketView(snap)}</div>` + (tour ? (tour.open ? panelView(snap, PANEL.h - TOUR_CARD - 8) : "") + tourCard() : demo ? demoCard() : snap.size === "full" || !snap.configured ? panelView(snap) : "") + (pouring && !simple(snap) ? `<div class="abs" style="left:${BX + 160}px;top:${BY - 80}px;pointer-events:none">${arcSvg()}</div>` : "");
+    app.innerHTML = snap.size === "icon" && snap.configured ? smallView(snap) + trayHtml(snap) : `<div class="stand${pouring ? " tip-over" : ""}">${demo?.steps[demo.i]?.small ? `<div class="abs" style="left:${BX + (BUCKET.w - SMALL.w) / 2 - SMALL.x}px;top:${BY + 50}px">${smallView(snap)}</div>` : bucketView(snap)}</div>` + (tour ? (tour.open ? panelView(snap, PANEL.h - TOUR_CARD - 8) : "") + tourCard() : demo ? demoCard() : snap.size === "full" || !snap.configured ? panelView(snap) : "") + (pouring && !simple(snap) ? `<div class="abs" style="left:${BX + 160}px;top:${BY - 80}px;pointer-events:none">${arcSvg()}</div>` : "");
     const sc = app.querySelector(".scroll");
     if (sc) sc.scrollTop = toTop ? 0 : scroll;
     toTop = false;
@@ -182,6 +194,7 @@ function render(force = false) {
         if (caret !== null) try { el.setSelectionRange(caret, caret); } catch { /* not text */ }
       }
     }
+    fitTray();
     reportRegions();
     if (tour) placeRing();
   }
@@ -218,17 +231,76 @@ function smallView(s: Snapshot) {
   const o = s.open;
   const tub = `Today ${hours(s.today_live_min)} of ${s.week_plan_h / 5} h.`;
   const title = (o ? `${o.client} / ${o.work_type}${o.paused ? " (paused)" : ""}. ` : "Not tracking. ") + tub + " Click to open.";
-  const cd = care && CARE.find((c) => c.id === care!.r);
-  // The small bucket never opens itself. It asks with a word and a gold label.
-  const ask = cd ? cd.small : prompt?.kind === "returned" ? (o?.paused ? "RESUME?" : "PICK ONE") : prompt?.kind === "nudge" ? "STILL ON?" : offer ? `${abbrClient(offer.client)}?` : hearing ? "LISTENING" : pourAsk ? "POUR?" : "";
-  return `<div class="abs ${o?.paused ? "paused" : ""} ${alarm.on ? "shake" : ""} ${ask ? "ask" : ""}" data-hit data-drag data-act="expand" role="button" tabindex="0" aria-label="${esc(title)}" title="${esc(title)}"
+  // The small bucket never opens itself. It asks with a gold label, and the answer is right there on it.
+  const ask = session ? null : smallAsk(s);
+  const line = (t: string, px: number) => `<span class="client" style="font-size:${px}px">${esc(t)}</span>`;
+  const inside = session
+    ? `<span class="msg two" data-breath-word style="font-size:12px"></span><span class="count" data-breath-left style="font-size:19px;min-height:19px"></span>`
+    : ask?.who ? line(ask.say, 12) + line(ask.who, 16)
+    : line(ask?.say ?? (o ? abbrClient(o.client) : "OFF"), 12) + clockHtml(o?.elapsed_ms ?? null, 19);
+  return `<div class="abs ${o?.paused ? "paused" : ""} ${alarm.on ? "shake" : ""} ${ask ? "ask" : ""}" data-hit data-drag data-act="expand" id="small-tub" role="button" tabindex="0" aria-label="${esc(ask ? `${ask.say} ${ask.who ?? ""}. ` : "")}${esc(title)}"
       style="left:${SMALL.x}px;top:${SMALL.y}px;width:${SMALL.w}px;height:${SMALL.h}px;cursor:pointer">
-    ${bucketSvg(SMALL.w, SMALL.h, "small", alarm.on, dayFill(s))}
+    <div data-breathes>${bucketSvg(SMALL.w, SMALL.h, "small", alarm.on, dayFill(s))}</div>
     <div class="abs" style="left:10px;top:22px">${stubSvg(SMALL.w - 20, 56)}</div>
     <div class="abs label" style="left:10px;top:22px;width:${SMALL.w - 20}px;height:56px;padding:0 4px;gap:2px">
-      <span class="client" style="font-size:12px">${esc(ask || (o ? abbrClient(o.client) : "OFF"))}</span>${clockHtml(o?.elapsed_ms ?? null, 19)}
+      ${inside}
     </div>
-  </div>${smallButton(s)}`;
+  </div>${session ? answers(["session-end", "End"]) : ask?.yes ? answers(ask.yes, ask.no) : smallButton(s)}`;
+}
+
+type Answer = [act: string, label: string];
+/** A question on the small bucket: what the label says, and its one-press answers. "No" opens the bucket only where there is more to choose. */
+function smallAsk(s: Snapshot): { say: string; who?: string; yes?: Answer; no?: Answer } | null {
+  const o = s.open;
+  // The whole name when it fits the label, the ticket's short one when it doesn't.
+  const who = (name: string) => `${name.length <= 7 ? name : abbrClient(name)}?`;
+  if (alarm.on) return null;
+  const cd = care && CARE.find((c) => c.id === care!.r);
+  if (cd) return { say: cd.small, yes: ["care-go", cd.goSmall], no: ["care-later", "Later"] };
+  if (prompt?.kind === "returned" && o?.paused) return { say: "RESUME", who: who(o.client), yes: ["pause", "Yes"], no: ["expand", "No"] };
+  if (prompt?.kind === "returned" && !o) return s.last ? { say: "BACK ON", who: who(s.last.client), yes: ["again", "Yes"], no: ["expand", "No"] } : { say: "PICK ONE" };
+  if (prompt?.kind === "nudge" && o) return { say: "STILL ON", who: who(o.client), yes: ["nudge-yes", "Yes"], no: ["nudge-no", "No"] };
+  if (offer) return { say: o ? "MOVE TO" : "START", who: who(offer.client), yes: ["offer-yes", "Yes"], no: ["offer-no", "No"] };
+  if (hearing) return { say: "LISTENING" };
+  if (pourAsk) return { say: "POUR?", yes: ["pour", "Pour"], no: ["dismiss", "Later"] };
+  return null;
+}
+
+/** One or two buttons across the foot of the small bucket, in place of its usual one. */
+function answers(...list: (Answer | undefined)[]) {
+  const all = list.filter((a) => !!a), gap = 4, w = (SMALL.w - gap * (all.length - 1)) / all.length;
+  return all.map(([act, label], i) => `<button class="abs bbtn answer${i ? " no" : ""}" data-hit data-act="${act}" style="left:${SMALL.x + i * (w + gap)}px;top:${SMALL.y + 78}px;width:${w}px;height:30px">${label}</button>`).join("");
+}
+
+/** The recent tickets, beside the small bucket while the pointer is on it. */
+function trayHtml(s: Snapshot) {
+  if (!peek || alarm.on || session || !s.recent.length) return "";
+  const side = peek === "left" ? `left:${SMALL.x - TRAY.w}px;padding-right:6px` : `left:${SMALL.x + SMALL.w}px;padding-left:6px`;
+  return `<div class="abs tray ${peek}" data-hit role="group" aria-label="Recent tickets" style="${side};top:${TRAY.y}px;width:${TRAY.w}px;height:${TRAY.h}px">${s.recent
+    .map((q, i) => `<button class="ticket" data-act="recent" data-i="${i}" aria-label="Switch to ${esc(q.client)}, ${esc(q.work_type)}"><span class="c">${esc(q.client)}</span><span class="w">${esc(q.work_type)}${q.mode === "supervising" ? ", supervising" : ""}</span></button>`)
+    .join("")}</div>`;
+}
+
+/** Long names wrap instead of being cut, so sometimes only two tickets fit. */
+function fitTray() {
+  const t = document.querySelector<HTMLElement>(".tray");
+  while (t && t.children.length > 1 && t.scrollHeight > TRAY.h) t.lastElementChild!.remove();
+}
+
+/** The pointer arrived at the small bucket, or left it and its tickets. */
+function hover(over: boolean, left: boolean) {
+  clearTimeout(peekTimer);
+  hovered = over;
+  if (!over) peekQuiet = false;
+  else lastSide = left ? "left" : "right";
+  const want = over && !peekQuiet && snap?.size === "icon" ? (left ? "left" : "right") : null;
+  // A beat before opening, so passing by does nothing; a longer one before closing, so a wobble doesn't either.
+  if (want !== peek) peekTimer = setTimeout(() => ((peek = want), render()), want ? 180 : 350);
+}
+function shutTray() {
+  clearTimeout(peekTimer);
+  peek = null;
+  peekQuiet = true;
 }
 
 /** The one button that stays on the small bucket. Beside the bucket in the page, not inside it, so pressing it never opens the bucket. */
@@ -722,6 +794,21 @@ close: () => {
     ticketsOpen = false;
     render(true);
   },
+  recent: async (el) => {
+    const q = snap?.recent[Number(el.dataset.i)];
+    if (!q) return;
+    // Shut until the pointer leaves, or a double click would switch straight back.
+    shutTray();
+    prompt = null;
+    offer = null;
+    await run("start", { args: { client_id: q.client_id, type_id: q.type_id, mode: q.mode } });
+  },
+  // Not on it any more: open up with all six tickets out.
+  "nudge-no": () => {
+    prompt = null;
+    ticketsOpen = true;
+    return setSize("compact");
+  },
   "nudge-yes": () => {
     prompt = null;
     render(true);
@@ -732,6 +819,7 @@ close: () => {
   },
   again: () => {
     const l = snap?.last;
+    prompt = null;
     if (l) void run("start", { args: { client_id: l.client_id, type_id: l.type_id, mode: l.mode } });
   },
   "open-settings": () => openPanel("settings"),
@@ -921,8 +1009,10 @@ function placeRing() {
   if (!ring || !lead || !card) return;
   ring.hidden = !el;
   if (!el) return lead.setAttribute("d", "");
-  const c = card.getBoundingClientRect();
-  let r = el.getBoundingClientRect();
+  const shift = app.getBoundingClientRect().left; // the ring and the line are drawn inside the page's own frame
+  const place = (e: Element) => { const b = e.getBoundingClientRect(); return new DOMRect(b.left - shift, b.top, b.width, b.height); };
+  const c = place(card);
+  let r = place(el);
   // A ticket's foot is hidden inside the tub, behind the red x: ring only what shows.
   if (el.classList.contains("ticket")) r = new DOMRect(r.left, r.top, r.width, BY - 6 - r.top);
   Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` });
@@ -1058,7 +1148,6 @@ function startSession(kind: "breathe" | "look") {
   prompt = null;
   care = null;
   render(true);
-  if (snap?.size === "icon") void setSize("compact"); // only ever after a click
 }
 function endSession() {
   session = null;
@@ -1072,7 +1161,7 @@ setInterval(() => {
   word.textContent = b.word;
   document.querySelector("[data-breath-left]")!.textContent = b.left ? String(b.left) : "";
   // The tub breathes along. Simple style and reduced motion keep it still.
-  const tub = document.querySelector<HTMLElement>("[data-tub]");
+  const tub = document.querySelector<HTMLElement>("[data-tub], [data-breathes]");
   if (tub) tub.style.transform = snap?.look === "simple" || matchMedia("(prefers-reduced-motion: reduce)").matches ? "" : `scale(${(1 + b.air * 0.05).toFixed(4)})`;
   // Hold the last word for a moment, then hand the label back.
   if (b.done) {
@@ -1098,6 +1187,9 @@ window.addEventListener("mousemove", (e) => {
   if (downAt && Math.hypot(e.screenX - downAt.x, e.screenY - downAt.y) > 4) {
     downAt = null;
     dragged = true;
+    const open = !!peek;
+    shutTray();
+    if (open) render(true);
     void startDrag();
   }
 });
@@ -1225,6 +1317,10 @@ window.addEventListener("keydown", async (e) => {
       await actions.quick(el);
     }
   } else if (e.key === "Escape") {
+    if (peek && !prompt && !care && !offer && !session && !pourAsk) {
+      shutTray();
+      return render();
+    }
     if (ticketsOpen || prompt || closing || care || session || offer || pourAsk || pour) {
       offer = null;
       pourAsk = false;
@@ -1331,6 +1427,28 @@ setupTips(app);
 void on("pf-event", (e) => onEvent(e));
 void on("pf-open", (v) => (endDemo(), v === "voice" ? void listen() : openPanel(v === "retro" ? "past" : "now")));
 void on("pf-changed", () => void refresh(true));
+if (inTauri) {
+  // The room on the left is only see-through window. The app reports the pointer, since clicks and moves pass through there.
+  app.style.left = `${PAD}px`;
+  void on("pf-hover", (h) => hover(h.over, h.left));
+} else {
+  const left = new URLSearchParams(location.search).get("side") === "left";
+  if (left) app.style.left = `${PAD}px`;
+  app.addEventListener("mouseover", (e) => hover(!!(e.target as HTMLElement).closest("[data-hit]"), left));
+  document.documentElement.addEventListener("mouseleave", () => hover(false, left));
+}
+// Tabbing onto the small bucket shows them too, on the side they were last on.
+app.addEventListener("focusin", (e) => {
+  const t = e.target as HTMLElement;
+  if (snap?.size !== "icon" || peek || peekQuiet || !t.matches(":focus-visible")) return;
+  peek = lastSide;
+  render();
+});
+window.addEventListener("blur", () => {
+  if (!peek || hovered) return;
+  peek = null;
+  render();
+});
 void refresh(true);
 setInterval(() => void refresh(), 1000);
 
@@ -1351,13 +1469,14 @@ if (!inTauri) {
   if (q.get("hearing")) hearing = "on";
   if (q.get("pourask")) pourAsk = true;
   if (q.get("care")) care = { r: q.get("care") as Reminder, until: Date.now() + 3_600_000 };
+  if (q.get("peek")) peek = q.get("side") === "left" ? "left" : "right";
   if (q.get("session")) session = { kind: q.get("session") as "breathe" | "look", from: performance.now() - 4000 };
 
   // The manual page frames this window, sends it moments of the day, and hears back what it shows.
   if ("__DEMO" in window && parent !== window) {
     const tell = () => snap && parent.postMessage({ popfocus: "state", size: snap.size, theme: snap.theme, tub: snap.tub_color, demo: !!demo, client: snap.open?.client ?? "", paused: !!snap.open?.paused, popup: snap.popup, chime: snap.chime, volume: snap.chime_volume }, "*");
     window.addEventListener("message", async (m) => {
-      const d = m.data as { popfocus?: string; event?: PfEvent; act?: string; size?: Size; settings?: Record<string, unknown>; tab?: Tab; pause?: boolean; reset?: boolean };
+      const d = m.data as { popfocus?: string; event?: PfEvent; act?: string; size?: Size; settings?: Record<string, unknown>; tab?: Tab; pause?: boolean; reset?: boolean; peek?: boolean };
       if (m.source !== parent || d?.popfocus !== "do") return;
       if (d.reset) {
         endDemo();
@@ -1370,6 +1489,7 @@ if (!inTauri) {
       if (d.tab) openPanel(d.tab);
       if (d.event) onEvent(d.event, true);
       if (d.act) void actions[d.act]?.(app);
+      if (d.peek) (peek = "right"), render(true); // the page shows the tickets first, since a phone has no pointer to hover with
       tell();
     });
     app.addEventListener("click", () => setTimeout(tell, 60));

@@ -1,12 +1,18 @@
 # Runs the built app on real Windows and clicks the things that broke before:
 # the tray menu must stay open, a small bucket must stay small when you come
-# back, right-click must open our menu, and Quit must quit. Saves pictures.
+# back, right-click must open our menu, and Quit must quit. Also answers the
+# small bucket's question and switches from it with a real mouse. Saves pictures.
 param([string]$Exe = "src-tauri/target/release/popfocus.exe", [string]$Out = "smoke")
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $log = Join-Path $env:TEMP "popfocus-log"; New-Item -ItemType Directory -Force $log | Out-Null
 $data = Join-Path $env:APPDATA "com.poprouser.popfocus"; New-Item -ItemType Directory -Force $data | Out-Null
-@{ user = "Smoke"; log_folder = $log; size = "icon"; hide_from_capture = $false; pos = @(300, 200) } | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $data "config.json")
+@{ user = "Smoke"; log_folder = $log; size = "icon"; hide_from_capture = $false; pos = @(300, 200); recent = @(@{ client_id = "marlow"; type_id = "build"; mode = "attended" }, @{ client_id = "green-heron"; type_id = "sales"; mode = "attended" }) } | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii (Join-Path $data "config.json")
+# Away from a paused block, so coming back asks "Resume MARLOW?".
+Copy-Item presets/example.json (Join-Path $data "taxonomy.json") -Force
+$ms = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $start = $ms - 25 * 60000
+@{ last_seen_ms = $ms; tracker = @{ away = $true; open = @{ client_id = "marlow"; type_id = "build"; mode = "attended"; task = ""; planned_min = $null; started_ms = $start; paused_ms = 0; paused_since = $ms; resumed_ms = $start; pause_reason = "idle"; alarm_fired = $false; nudged_at_elapsed_ms = 0 } } } | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii (Join-Path $data "state.json")
+function Block { (Get-Content (Join-Path $data "state.json") -Raw | ConvertFrom-Json).tracker.open }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"
@@ -41,6 +47,10 @@ function Shot($name) {
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save((Join-Path (Resolve-Path $Out) "$name.png")); $g.Dispose(); $bmp.Dispose()
 }
 function Rect { $r = New-Object W+RECT; [W]::GetWindowRect($script:main, [ref]$r) | Out-Null; $r }
+# A spot on the small window in the page's own pixels. The bucket starts 170 in, after the see-through room.
+function Point($x, $y) { $r = Rect; $k = ($r.R - $r.L) / 452; [W]::SetCursorPos([int]($r.L + $x * $k), [int]($r.T + $y * $k)) | Out-Null; Start-Sleep -Milliseconds 600 }
+function Click { [W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2 }
+function Same($a, $b) { $a.L -eq $b.L -and $a.T -eq $b.T -and $a.R -eq $b.R -and $a.B -eq $b.B }
 function Menu { @([W]::Find($app.Id, "#32768") | Where-Object { $_ -like "*True" }).Count -gt 0 }
 
 $app = Start-Process $Exe -PassThru
@@ -60,6 +70,18 @@ $r0 = Rect; Shot "1-small"
 Start-Sleep 2
 $r1 = Rect; Shot "2-came-back"
 Check "small bucket stays small" (($r1.R - $r1.L) -eq ($r0.R - $r0.L) -and ($r1.B - $r1.T) -eq ($r0.B - $r0.T)) "$($r1.R - $r1.L)x$($r1.B - $r1.T)"
+
+# Yes is on the small bucket itself. Then a ticket from beside it. The window must not move or grow for either.
+Check "it waits for an answer" ($null -ne (Block).paused_since)
+Point 201 105; Click; Shot "2b-pressed-yes"
+Check "Yes resumes it" ($null -eq (Block).paused_since -and (Block).client_id -eq "marlow")
+Check "Yes keeps it small" (Same (Rect) $r1)
+[W]::SetCursorPos(900, 600) | Out-Null; Start-Sleep 1
+Point 226 60; Shot "2c-pointing"
+Point 360 25; Click; Shot "2d-switched"
+Check "a ticket beside it switches" ((Block).client_id -eq "green-heron" -and (Block).type_id -eq "sales") (Block).client_id
+Check "switching keeps it small" (Same (Rect) $r1)
+Check "the finished block is in the log" (@(Get-Content (Join-Path $log "popfocus-time-log.csv") | Where-Object { $_ -match "MARLOW" }).Count -eq 1)
 
 # Tray: the message Windows sends for a right-click on the icon (tray-icon crate: 6002, WM_RBUTTONUP).
 $tray = [W]::Find($app.Id, "tray_icon_app") | Select-Object -First 1
