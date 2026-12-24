@@ -7,6 +7,7 @@ pub mod files;
 pub mod logger;
 pub mod mcp;
 pub mod popup;
+pub mod recent;
 pub mod record;
 pub mod suggest;
 pub mod taxonomy;

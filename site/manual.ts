@@ -21,11 +21,14 @@ export const MANUAL: [string, string, string][] = [
   ["Change how it looks, and know it saved", "color colour theme dark light stripes red blue mint lilac rose butter cheddar save saved autosave look style", `
     <p><b>Settings, Look</b> has light or dark, Full or Simple, and seven tub colors: blue, classic red, cheddar, butter, mint, lilac and rose. Simple has no stripes, so the colors go away with it.</p>
     <p>There's no save button to look for. Every change saves itself, and the bottom of the panel turns green and says <b>Saved</b> with a tick.</p>`],
-  ["Make it small, and pause it there", "shrink icon small bucket button hover pause theme settings tiny", `
+  ["Make it small, and work from there", "shrink icon small bucket button hover point switch ticket recent yes no answer pause theme settings tiny", `
     <p>The line button shrinks the tub to a small one. It stays small until you click it.</p>
+    <dl><dt>Switch</dt><dd>Point at the small tub. Your last three tickets come out beside it. One click switches, and it stays small. Very long names take two lines, so then you may see two.</dd>
+    <dt>Answer</dt><dd>When it asks something, the buttons are on the tub. <b>Yes</b> never opens it. <b>No</b> opens it only when there's something to pick.</dd>
+    <dt>Start something new</dt><dd>Click the tub to open it, then pick any ticket or press the three dots.</dd></dl>
     <p>One button stays on the small tub. It's <b>Pause</b> to begin with. When nothing's running it becomes a play button that starts your last client again. Change it to <b>Theme</b>, <b>Settings</b> or <b>None</b> under <b>Settings, Window and startup</b>.</p>`],
   ["When you walk away", "idle pause lock sleep return welcome back away lunch", `
-    <p>After 5 quiet minutes PopFocus pauses, and moves the pause back to when you stopped. Locking the PC or closing the lid pauses it too. When you're back, the label turns gold and asks.</p>
+    <p>After 5 quiet minutes PopFocus pauses, and moves the pause back to when you stopped. Locking the PC or closing the lid pauses it too. When you're back, the label turns gold and asks. Press <b>Yes</b> to pick up where you were, even on the small tub.</p>
     <p>Supervising agents gets 20 quiet minutes, because watching isn't typing. Turn it on for a ticket in <b>Settings, Tickets</b>.</p>
     <p>Choose how loudly it asks in <b>Settings, Getting your attention</b>: just ask, open up, or don't ask.</p>`],
   ["Breaks, pop-ups and sounds", "water breathe stretch walk eyes look away reminder popup notification sound bell pop popcorn alert quiet hours call volume health", `

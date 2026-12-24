@@ -77,6 +77,8 @@ export interface Snapshot {
   exe: string;
   open: OpenView | null;
   last: QuickView | null;
+  /** Up to three to switch to, most recent first, without the one that's running. */
+  recent: QuickView[];
   quick: QuickView[];
   clients: ItemView[];
   types: ItemView[];
@@ -131,6 +133,7 @@ export async function call<T = Snapshot>(cmd: string, args: Record<string, unkno
 export async function on(name: "pf-event", cb: (e: PfEvent) => void): Promise<void>;
 export async function on(name: "pf-open", cb: (view: string) => void): Promise<void>;
 export async function on(name: "pf-changed", cb: () => void): Promise<void>;
+export async function on(name: "pf-hover", cb: (h: { over: boolean; left: boolean }) => void): Promise<void>;
 export async function on(name: string, cb: (p: never) => void): Promise<void> {
   if (!inTauri) return;
   const { listen } = await import("@tauri-apps/api/event");

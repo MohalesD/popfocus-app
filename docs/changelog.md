@@ -2,6 +2,12 @@
 
 Newest first. The top entry shows in the app under Settings, About. A test fails if its number and the app's version differ.
 
+## 0.8.0 (2026-12-24)
+
+- **Answer on the small tub.** When it asks if you're still on something, Yes and No are right there. Yes keeps it small. The same goes for coming back, breaks and switches.
+- **Point at the small tub to switch.** Your last three tickets come out beside it, with their full names. One click switches, and it stays small.
+- Resting your eyes and breathing now run on the small tub too.
+
 ## 0.7.2 (2026-12-24)
 
 - In the walkthrough, the dots now open the panel. Before, it only flickered.

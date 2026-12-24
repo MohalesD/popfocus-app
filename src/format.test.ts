@@ -163,6 +163,24 @@ describe("demo", () => {
   });
 });
 
+describe("the small bucket", () => {
+  it("has the same room beside it here and in Rust", () => {
+    const n = (file: string, re: RegExp) => Number(readFileSync(file, "utf8").match(re)![1]);
+    expect(n("src/main.ts", /const PAD = (\d+);/)).toBe(n("src-tauri/src/lib.rs", /const PAD: f64 = (\d+)\.0;/));
+  });
+  it("offers what you were on just before, never what you're on", () => {
+    const m = new Mock();
+    const names = () => m.snap().recent.map((q) => `${q.client}/${q.work_type}`);
+    expect(names()).toEqual(["Juno Foods/Build", "North Clinic/Build", "North Clinic/BD"]);
+    m.call("quick", { index: 2 });
+    expect(names()[0]).toBe("Cove Hotel/Retainer");
+    const back = m.snap().recent[0];
+    m.call("start", { args: back });
+    expect(m.snap().open?.client).toBe("Cove Hotel");
+    expect(names()[0]).toBe("North Clinic/Build");
+  });
+});
+
 describe("tub colors", () => {
   it("are the same list here and in Rust", () => {
     const body = readFileSync("src-tauri/src/store.rs", "utf8").match(/enum TubColor \{([\s\S]*?)\}/)![1];

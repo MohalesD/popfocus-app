@@ -51,11 +51,11 @@ export function demoSteps(s: Snapshot, now = Date.now()): DemoStep[] {
   const b = s.small_button;
   out.push({
     title: "Shrunk down",
-    text: b === "none" ? "No button on it, as you chose. Click it to open it again." : `Your one button is ${b === "pause" ? "Pause" : b === "theme" ? "light or dark" : "Settings"}. The rest of the tub opens it again.`,
+    text: b === "none" ? "No button on it, as you chose. Point at it for your last tickets. Click it to open it." : `Your one button is ${b === "pause" ? "Pause" : b === "theme" ? "light or dark" : "Settings"}. Point at it for your last tickets. Click it to open it.`,
     small: true,
   });
   if (s.on_return !== "off")
-    out.push({ title: "When you come back", text: s.on_return === "open" ? "You were away, so it paused. A small or hidden bucket opens itself to ask." : "You were away, so it paused. It asks on the label and stays the size you left it.", event: { kind: "returned", has_block: true } });
+    out.push({ title: "When you come back", text: s.on_return === "open" ? "You were away, so it paused. A small or hidden bucket opens itself to ask." : "You were away, so it paused. It asks on the label, and you can answer there at any size.", event: { kind: "returned", has_block: true } });
   if (s.drift_min) out.push({ title: `Every ${s.drift_min} minutes on one client`, text: "No answer in 20 seconds counts as yes.", event: { kind: "nudge" } });
   const other = s.quick.find((q) => q.client_id !== s.quick[0]?.client_id) ?? s.clients[1];
   if (s.suggest) {

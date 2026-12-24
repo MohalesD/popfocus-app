@@ -125,6 +125,13 @@ pub struct QuickSwitch {
     pub mode: Mode,
 }
 
+impl QuickSwitch {
+    /// The same ticket, whichever mode it was last run in.
+    pub fn same(&self, o: &QuickSwitch) -> bool {
+        self.client_id == o.client_id && self.type_id == o.type_id
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -143,6 +150,8 @@ pub struct Config {
     /// Fixed slots 1 to 6. An empty slot stays empty; later slots don't shift.
     pub quick: Vec<Option<QuickSwitch>>,
     pub last: Option<QuickSwitch>,
+    /// Most recent first, for the tickets beside the small bucket.
+    pub recent: Vec<QuickSwitch>,
     pub on_return: OnReturn,
     pub close: CloseAction,
     pub care: CarePlan,
@@ -184,6 +193,7 @@ impl Default for Config {
             week_plan_h: 40,
             quick: vec![],
             last: None,
+            recent: vec![],
             on_return: OnReturn::Quiet,
             close: CloseAction::Ask,
             care: CarePlan::default(),

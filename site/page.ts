@@ -88,7 +88,8 @@ $("tubs").addEventListener("click", (e) => {
 
 const care = (reminder: string) => ({ event: { kind: "care", reminder } });
 const MOMENTS: { name: string; say: string; go: () => void }[] = [
-  { name: "Shrink it, then pause", say: "<b>One button stays when it's small.</b> Press it: the clock stops and the tub stays tiny. Click the tub itself to open it again.", go: () => send({ size: "icon", pause: false }) },
+  { name: "Shrink it, then switch", say: "<b>Point at the small tub.</b> Your last three tickets come out beside it. One click switches, and the tub stays tiny. Click the tub itself to open it again.", go: () => send({ size: "icon", pause: false, peek: true }) },
+  { name: "Answer it while it's small", say: "<b>Yes and No are right on the tub.</b> It asks now and then if you're still on the same thing. Yes keeps it small. No opens it, so you can pick what you're really doing.", go: () => send({ size: "icon", pause: false, event: { kind: "nudge" } }) },
   { name: "Walk away for a while", say: "<b>It paused itself.</b> In the app it notices after 5 quiet minutes and counts back to when you stopped. Now you're back, so the label asks.", go: () => send({ size: "compact", pause: true, event: { kind: "returned", has_block: true } }) },
   { name: "A water reminder", say: "<b>The label turns gold.</b> That's all it does unless you ask for more.", go: () => send({ size: "compact", ...care("water") }) },
   { name: "Miss it? Pop up and ring", say: "<b>For when you're deep in something.</b> A card in the corner and a gentle bell. Both are off until you choose them on the Breaks tab.", go: () => { send({ settings: { popup: true, chime: "bell" }, size: "icon", ...care("stretch") }); playChime("bell", 60); popup("stretch"); } },

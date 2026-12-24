@@ -25,6 +25,7 @@ interface Item extends ItemView {
 export class Mock {
   items: Item[] = [];
   quick: ({ client_id: string; type_id: string; mode: Mode } | null)[] = [];
+  recent: { client_id: string; type_id: string; mode: Mode }[] = [];
   open: { client_id: string; type_id: string; mode: Mode; task: string; planned_min: number | null; start: number; pausedAt: number | null; pausedMs: number } | null = null;
   size: Size = "compact";
   theme: Theme = "light";
@@ -139,6 +140,10 @@ export class Mock {
           }
         : null,
       last: this.quick[0] && qv(this.quick[0], 99),
+      recent: [...this.recent, ...this.quick]
+        .filter((q, i, all) => q && !(o && o.client_id === q.client_id && o.type_id === q.type_id) && all.findIndex((x) => x?.client_id === q.client_id && x.type_id === q.type_id) === i)
+        .slice(0, 3)
+        .map((q) => qv(q!, 99)),
       quick: this.quick.flatMap((q, i) => (q ? [qv(q, i)] : [])),
       clients: list("client"),
       types: list("type"),
@@ -176,6 +181,7 @@ export class Mock {
   /** A practice bucket for the walkthrough: their tickets if they have two, samples if not. */
   practice(s: Snapshot) {
     this.open = null;
+    this.recent = [];
     this.logged = null;
     this.todayMin = 150;
     this.size = "full";
@@ -193,6 +199,8 @@ export class Mock {
 
   close() {
     if (!this.open) return;
+    const { client_id, type_id, mode } = this.open;
+    this.recent = [{ client_id, type_id, mode }, ...this.recent.filter((q) => q.client_id !== client_id || q.type_id !== type_id)];
     const now = Date.now();
     const min = ((this.open.pausedAt ?? now) - this.open.start - this.open.pausedMs) / 60000;
     this.todayMin += min;
