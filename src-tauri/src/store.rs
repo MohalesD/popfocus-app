@@ -245,13 +245,16 @@ pub fn recover(cfg: &mut Config, tax: &mut Taxonomy, use_copy: bool) {
     }
 }
 
-/// A folder in Google Drive for desktop, if this PC has it.
+/// A folder in Google Drive for desktop, if this PC has it. One that already
+/// holds hours comes first (the name was "Poprouser Time Log" before 0.7.0).
 pub fn suggested_folder() -> Option<PathBuf> {
     let drive = PathBuf::from(r"G:\My Drive");
-    if drive.is_dir() {
-        return Some(drive.join("PopFocus Time Log"));
+    if !drive.is_dir() {
+        return None;
     }
-    None
+    let new = drive.join("PopFocus Time Log");
+    let old = drive.join("Poprouser Time Log");
+    Some(if !csv_in(&new).is_file() && csv_in(&old).is_file() { old } else { new })
 }
 
 #[cfg(test)]
