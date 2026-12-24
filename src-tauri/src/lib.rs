@@ -356,7 +356,8 @@ fn snapshot_of(app: &AppHandle, s: &Inner) -> Snapshot {
         configured: s.cfg.log_folder.is_some() && !s.cfg.user.is_empty(),
         user: s.cfg.user.clone(),
         log_folder: s.cfg.log_folder.as_ref().map(|p| p.display().to_string()),
-        suggested_folder: store::suggested_folder().map(|p| p.display().to_string()),
+        // Only setup asks; it reads the Drive folder, so not on every refresh.
+        suggested_folder: if s.cfg.log_folder.is_none() { store::suggested_folder().map(|p| p.display().to_string()) } else { None },
         size: s.cfg.size,
         theme: s.cfg.theme,
         look: s.cfg.look,
